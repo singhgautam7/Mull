@@ -25,6 +25,7 @@ import '../../features/settings/privacy_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/settings/theme_screen.dart';
 import '../../features/settings/welcome_screen.dart';
+import '../../features/settings/wotd_shelves_screen.dart';
 import '../../features/notes/notes_screen.dart';
 import '../../features/stats/stats_screen.dart';
 
@@ -43,6 +44,7 @@ abstract final class Routes {
   static const String notes = '/more/notes';
   static const String settings = '/more/settings';
   static const String theme = '/more/settings/theme';
+  static const String wotdShelves = '/more/settings/word-of-the-day';
   static const String data = '/more/data';
   static const String dictionary = '/more/dictionary';
   static const String about = '/more/about';
@@ -144,6 +146,11 @@ GoRouter buildRouter({required bool onboarded}) {
         path: Routes.theme,
         pageBuilder: (BuildContext c, GoRouterState s) =>
             mullPage<void>(state: s, child: const ThemeScreen()),
+      ),
+      GoRoute(
+        path: Routes.wotdShelves,
+        pageBuilder: (BuildContext c, GoRouterState s) =>
+            mullPage<void>(state: s, child: const WotdShelvesScreen()),
       ),
       GoRoute(
         path: Routes.dictionary,

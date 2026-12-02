@@ -12,7 +12,6 @@ import '../../core/utils/wallpaper_seed.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/chips.dart';
 import '../../shared/widgets/family_card.dart';
-import '../../shared/widgets/section_header.dart';
 import '../../shared/widgets/two_column_grid.dart';
 import 'settings_controller.dart';
 import 'settings_widgets.dart';
@@ -109,11 +108,6 @@ class ThemeScreen extends ConsumerWidget {
                   onChanged: (bool v) => change(() => ctl.setAmoled(value: v)),
                 ),
               ),
-              if (s.themeMode == ThemeMode.system)
-                const Padding(
-                  padding: EdgeInsets.only(left: Space.lg, top: Space.sm),
-                  child: InfoNote('Applies when your phone is in dark mode'),
-                ),
               const SizedBox(height: Space.lg),
               TwoColumnGrid(
                 children: <Widget>[

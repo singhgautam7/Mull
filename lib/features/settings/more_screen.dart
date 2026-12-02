@@ -13,9 +13,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
-import '../../core/utils/format.dart';
 import '../../shared/widgets/app_header.dart';
 import 'info_screens.dart';
+import 'more_stats_card.dart';
 import 'settings_widgets.dart';
 
 /// The distinct headword count, read once per open dictionary on the worker.
@@ -23,7 +23,7 @@ import 'settings_widgets.dart';
 Future<int> moreHeadwordCount(DictionaryDb dict) =>
     dict.compute((DictionaryDb db) => db.headwordCount);
 
-final FutureProvider<int> _headwordCountProvider = FutureProvider<int>(
+final FutureProvider<int> headwordCountProvider = FutureProvider<int>(
   (Ref ref) => moreHeadwordCount(ref.watch(dictProvider)),
 );
 
@@ -132,10 +132,9 @@ class MoreEntryRow extends StatelessWidget {
   }
 }
 
-/// Kuber's classic More. Tools (Stats), Manage (Data, Permissions), About
-/// (Settings, Privacy, Dictionary, About Mull). Shelves has its own tab and
-/// mixes live on the Mull tab. The line under the groups opens debug on seven
-/// taps.
+/// More: weekly stats card at the top, Tools (Notes, Stats), and About
+/// (Settings, About Mull). Data, Permissions, Privacy and Dictionary sit inside
+/// Settings. Seven taps on the footer line opens the debug route.
 class MoreScreen extends ConsumerStatefulWidget {
   const MoreScreen({super.key});
 
@@ -148,7 +147,6 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final int? entries = ref.watch(_headwordCountProvider).value;
     final String? version = ref.watch(appVersionProvider).value;
 
     return Scaffold(
@@ -158,6 +156,10 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
           padding: EdgeInsets.fromLTRB(Space.screen, Space.xs, Space.screen, Space.bottomSafe + MullNavPill.liftOf(context)),
           children: <Widget>[
             HeaderPage.gap(),
+            const Padding(
+              padding: EdgeInsets.only(bottom: Space.section),
+              child: MoreStatsCard(),
+            ),
             SettingsGroup(
               label: 'Tools',
               gap: Space.section,
@@ -167,20 +169,10 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               ],
             ),
             SettingsGroup(
-              label: 'Manage',
-              gap: Space.section,
-              children: <Widget>[
-                MoreEntryRow(icon: Icons.storage_rounded, title: 'Data', subtitle: 'Export, import and reset', onTap: () => unawaited(context.push(Routes.data))),
-                MoreEntryRow(icon: Icons.key_outlined, title: 'Permissions', subtitle: 'Notifications', onTap: () => unawaited(context.push(Routes.permissions))),
-              ],
-            ),
-            SettingsGroup(
               label: 'About',
               gap: Space.section,
               children: <Widget>[
-                MoreEntryRow(icon: Icons.tune_rounded, title: 'Settings', subtitle: 'Look, haptics, words, reminders', onTap: () => unawaited(context.push(Routes.settings))),
-                MoreEntryRow(icon: Icons.shield_outlined, title: 'Privacy', subtitle: 'Offline only', onTap: () => unawaited(context.push(Routes.privacy))),
-                MoreEntryRow(icon: Icons.menu_book_outlined, title: 'Dictionary', subtitle: entries == null ? 'Entries' : '${grouped(entries)} entries', onTap: () => unawaited(context.push(Routes.dictionary))),
+                MoreEntryRow(icon: Icons.tune_rounded, title: 'Settings', subtitle: 'Look, reminders, data, words', onTap: () => unawaited(context.push(Routes.settings))),
                 MoreEntryRow(icon: Icons.info_outline_rounded, title: 'About Mull', subtitle: version ?? 'Version', onTap: () => unawaited(context.push(Routes.about))),
               ],
             ),

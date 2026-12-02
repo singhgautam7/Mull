@@ -13,6 +13,7 @@ import 'package:mull/core/providers.dart';
 import 'package:mull/core/theme/app_theme.dart';
 import 'package:mull/core/theme/palette.dart';
 import 'package:mull/features/settings/more_screen.dart';
+import 'package:mull/features/settings/more_stats_card.dart';
 import 'package:mull/features/settings/settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,13 +62,36 @@ void main() {
       await tester.pump();
 
       final Finder rows = find.byType(MoreEntryRow);
-      expect(rows, findsNWidgets(8));
-      expect(tester.getTopLeft(find.text('Notes')).dy, lessThan(tester.getTopLeft(find.text('Stats')).dy), reason: 'Notes sits above Stats');
+      expect(rows, findsNWidgets(4));
+      expect(find.byType(MoreStatsCard), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(MoreStatsCard)).dy,
+        lessThan(tester.getTopLeft(find.text('TOOLS')).dy),
+        reason: 'Stats card sits first at the top of More',
+      );
+      expect(tester.getTopLeft(find.text('Notes')).dy, lessThan(tester.getTopLeft(find.text('Stats').last).dy), reason: 'Notes sits above Stats');
       expect(find.text('TOOLS'), findsOneWidget);
-      expect(find.text('MANAGE'), findsOneWidget);
+      expect(find.text('MANAGE'), findsNothing);
       expect(find.text('ABOUT'), findsOneWidget);
+      expect(find.text('Data'), findsNothing);
+      expect(find.text('Permissions'), findsNothing);
+      expect(find.text('Privacy'), findsNothing);
+      expect(find.text('Dictionary'), findsNothing);
       expect(find.text('Shelves'), findsNothing);
       expect(find.text('Mixes'), findsNothing);
+
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await tester.pump();
+      expect(find.text('Nothing seen yet'), findsOneWidget);
+      expect(find.text('Fills as you mull'), findsOneWidget);
+
+      await userDb.into(userDb.seenEvents).insert(
+        SeenEventsCompanion.insert(wordKey: 'ephemera|noun|1', at: DateTime.now()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await tester.pump();
+      expect(find.text('1 word'), findsOneWidget);
+      expect(find.text('Seen this week'), findsOneWidget);
 
       for (final MoreEntryRow row in tester.widgetList<MoreEntryRow>(rows)) {
         final Finder one = find.byWidget(row);

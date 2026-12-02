@@ -5,6 +5,33 @@ import '../../core/database/user_db.dart';
 import '../../core/database/user_repository.dart';
 import '../../core/providers.dart';
 
+/// Words seen on each day of this week (Monday first). A mirror, not a goal.
+@immutable
+class WeekSeen {
+  const WeekSeen(this.counts);
+
+  final List<int> counts;
+
+  int get total => counts.fold<int>(0, (int a, int b) => a + b);
+}
+
+/// This week's seen activity for More's stats card: live over `seen_events`
+/// since Monday 00:00 of the current week.
+final StreamProvider<WeekSeen> weekSeenProvider = StreamProvider.autoDispose<WeekSeen>((Ref ref) {
+  final DateTime now = DateTime.now();
+  final DateTime today = DateTime(now.year, now.month, now.day);
+  final DateTime start = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+  return ref.watch(userRepositoryProvider).watchSeenEventsSince(start).map((List<SeenEvent> events) {
+    final List<int> counts = List<int>.filled(7, 0);
+    for (final SeenEvent e in events) {
+      final DateTime d = DateTime(e.at.year, e.at.month, e.at.day);
+      final int dayIndex = d.difference(start).inDays;
+      if (dayIndex >= 0 && dayIndex < 7) counts[dayIndex]++;
+    }
+    return WeekSeen(counts);
+  });
+});
+
 @immutable
 class MullStats {
   const MullStats({

@@ -200,9 +200,9 @@ class BandRow extends StatelessWidget {
   }
 }
 
-/// One row of the YOUR LISTS container: a 30dp rounded swatch, title,
-/// `{n} words`. User lists sit in a filled container; curated collections
-/// are outlined. That difference is the only signal needed.
+/// One row of the YOUR LISTS container: a 40dp rounded swatch, title,
+/// `{n} words`. User lists share the same outlined `surfaceContainer` card
+/// framing as curated collections.
 class ListRow extends StatelessWidget {
   const ListRow({required this.collection, required this.onTap, super.key});
 
@@ -250,7 +250,7 @@ class ListRow extends StatelessWidget {
   }
 }
 
-/// The filled container of the user's own collections.
+/// The outlined container of the user's own collections.
 class YourLists extends StatelessWidget {
   const YourLists({required this.collections, required this.onOpen, super.key});
 
@@ -263,7 +263,11 @@ class YourLists extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.screen),
       child: Container(
-        decoration: BoxDecoration(color: c.surfaceContainer, borderRadius: Radii.cardR),
+        decoration: BoxDecoration(
+          color: c.surfaceContainer,
+          borderRadius: Radii.cardR,
+          border: Border.all(color: c.outline),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: <Widget>[

@@ -160,6 +160,20 @@ void main() {
     // Home's word of the day and the launcher widget's thirty-day schedule.
     final DateTime day = DateTime(2026, 11, 23);
     expect((await dict.compute(wordOfTheDayWork(day)))?.wordKey, dict.wordOfTheDay(day)?.wordKey);
+    expect(
+      (await dict.compute(
+        wordOfTheDayWork(
+          day,
+          excludedBuiltin: const <String>['uncommon'],
+          extraWordKeys: const <String>['abate|verb|1', 'not_a_word|idiom|1'],
+        ),
+      ))?.wordKey,
+      dict.wordOfTheDay(
+        day,
+        excludedBuiltinSlugs: const <String>{'uncommon'},
+        extraWordKeys: const <String>['abate|verb|1', 'not_a_word|idiom|1'],
+      )?.wordKey,
+    );
     final SharedPreferences schedulePrefs = await SharedPreferences.getInstance();
     await PlatformSurfaces.syncWidgetSchedule(dict: dict, prefs: schedulePrefs);
     final List<dynamic> schedule =

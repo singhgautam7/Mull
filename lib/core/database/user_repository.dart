@@ -411,6 +411,15 @@ class UserRepository {
             ]))
           .get();
 
+  /// Live seen events since [since], for the More screen's weekly summary card.
+  Stream<List<SeenEvent>> watchSeenEventsSince(DateTime since) =>
+      (_db.select(_db.seenEvents)
+            ..where((SeenEvents e) => e.at.isBiggerOrEqualValue(since))
+            ..orderBy(<OrderingTerm Function(SeenEvents)>[
+              (SeenEvents e) => OrderingTerm.asc(e.at),
+            ]))
+          .watch();
+
   Future<List<SeenEvent>> allSeenEvents() =>
       (_db.select(_db.seenEvents)..orderBy(<OrderingTerm Function(SeenEvents)>[
             (SeenEvents e) => OrderingTerm.asc(e.at),

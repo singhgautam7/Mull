@@ -6,22 +6,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mull/app/nav_bar.dart';
 import 'package:mull/core/database/dictionary_db.dart';
 import 'package:mull/core/database/user_db.dart';
 import 'package:mull/core/database/user_repository.dart';
 import 'package:mull/core/providers.dart';
+import 'package:mull/core/router/router.dart';
 import 'package:mull/core/theme/app_theme.dart';
 import 'package:mull/core/theme/palette.dart';
+import 'package:mull/core/theme/tokens.dart';
 import 'package:mull/features/collections/collection_cards.dart';
 import 'package:mull/features/collections/add_to_shelf_screen.dart';
 import 'package:mull/features/collections/collection_screen.dart';
 import 'package:mull/features/collections/collections_screen.dart';
+import 'package:mull/features/home/home_screen.dart';
 import 'package:mull/features/linger/word_card.dart';
 import 'package:mull/features/settings/data_screen.dart';
 import 'package:mull/features/settings/more_screen.dart';
+import 'package:mull/features/settings/more_stats_card.dart';
 import 'package:mull/features/settings/settings_controller.dart';
 import 'package:mull/features/settings/settings_screen.dart';
+import 'package:mull/features/settings/settings_widgets.dart';
+import 'package:mull/features/settings/wotd_shelves_screen.dart';
 import 'package:mull/shared/widgets/app_button.dart';
 import 'package:mull/shared/widgets/app_icon_button.dart';
 import 'package:mull/shared/widgets/app_snackbar.dart';
@@ -321,7 +328,7 @@ void main() {
   );
 
   testWidgets(
-    'MoreScreen shows Data and Permissions under Manage, without Export',
+    'MoreScreen shows Stats card, Tools (Notes, Stats) and About (Settings, About Mull)',
     (WidgetTester tester) async {
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(<String, Object>{
@@ -344,13 +351,19 @@ void main() {
         );
         await tester.pump();
 
-        // Data and Permissions sit under Manage, Stats under Tools; Export is
-        // not a More row.
-        expect(find.text('MANAGE'), findsOneWidget);
-        expect(find.text('Stats'), findsOneWidget);
-        expect(find.text('Permissions'), findsOneWidget);
-        expect(find.text('Data'), findsOneWidget);
+        expect(find.byType(MoreStatsCard), findsOneWidget);
+        expect(find.text('TOOLS'), findsOneWidget);
+        expect(find.text('MANAGE'), findsNothing);
+        expect(find.text('ABOUT'), findsOneWidget);
+        expect(find.text('Data'), findsNothing);
+        expect(find.text('Permissions'), findsNothing);
+        expect(find.text('Privacy'), findsNothing);
+        expect(find.text('Dictionary'), findsNothing);
         expect(find.text('Export'), findsNothing);
+        expect(
+          tester.widgetList<MoreEntryRow>(find.byType(MoreEntryRow)).map((MoreEntryRow r) => r.title),
+          <String>['Notes', 'Stats', 'Settings', 'About Mull'],
+        );
 
         await tester.pumpWidget(const SizedBox());
         await Future<void>.delayed(Duration.zero);
@@ -742,7 +755,7 @@ void main() {
     },
   );
 
-  testWidgets('MoreScreen sections are Tools, Manage, About', (
+  testWidgets('SettingsScreen segments are Make it yours, General, About', (
     WidgetTester tester,
   ) async {
     await tester.runAsync(() async {
@@ -760,19 +773,81 @@ void main() {
           ],
           child: MaterialApp(
             theme: AppTheme.of(ThemeFamily.byId('mull'), Tone.light),
-            home: const MoreScreen(),
+            home: const SettingsScreen(),
           ),
         ),
       );
       await tester.pump();
 
-      expect(find.text('TOOLS'), findsOneWidget);
-      expect(find.text('MANAGE'), findsOneWidget);
+      expect(find.text('MAKE IT YOURS'), findsOneWidget);
+      expect(find.text('GENERAL'), findsOneWidget);
       expect(find.text('ABOUT'), findsOneWidget);
       expect(
-        tester.widgetList<MoreEntryRow>(find.byType(MoreEntryRow)).map((MoreEntryRow r) => r.title),
-        <String>['Notes', 'Stats', 'Data', 'Permissions', 'Settings', 'Privacy', 'Dictionary', 'About Mull'],
+        tester.widgetList<SettingsRow>(find.byType(SettingsRow)).map((SettingsRow r) => r.label),
+        <String>[
+          'Look and feel',
+          'Reminders',
+          'Word of the day',
+          'Data',
+          'Words',
+          'Permissions',
+          'Privacy',
+          'Dictionary',
+          'About Mull',
+        ],
       );
+
+      await tester.pumpWidget(const SizedBox());
+      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
+    });
+  });
+
+  testWidgets('HomeScreen overflow menu has Configure word of the day and opens WotdShelvesScreen', (
+    WidgetTester tester,
+  ) async {
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'onboarded': true,
+      });
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final GoRouter router = GoRouter(
+        initialLocation: Routes.home,
+        routes: <RouteBase>[
+          GoRoute(
+            path: Routes.home,
+            builder: (BuildContext _, GoRouterState _) => const HomeScreen(),
+          ),
+          GoRoute(
+            path: Routes.wotdShelves,
+            builder: (BuildContext _, GoRouterState _) => const WotdShelvesScreen(),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            prefsProvider.overrideWithValue(prefs),
+            dictProvider.overrideWithValue(dict),
+            userDatabaseProvider.overrideWithValue(userDb),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.of(ThemeFamily.byId('mull'), Tone.light),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('Configure word of the day'), findsOneWidget);
+
+      await tester.tap(find.text('Configure word of the day'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WotdShelvesScreen), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await Future<void>.delayed(Duration.zero);
@@ -821,6 +896,75 @@ void main() {
 
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
+
+        await tester.pumpWidget(const SizedBox());
+      });
+    },
+  );
+
+  testWidgets(
+    'CollectionsScreen My Shelf, Bands and Topic cards all use consistent outline borders',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{'onboarded': true});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final DictionaryDb shelvesDict = fakeDictionary(
+        words: <FakeWord>[ephemera],
+        collections: <String, List<String>>{
+          'nature': <String>[ephemera.key],
+          'core': <String>[ephemera.key],
+        },
+        details: <String, (String, String, String)>{
+          'core': ('band', 'Easy Words', 'Common.'),
+          'nature': ('topic', 'Nature', 'The living world.'),
+        },
+      );
+      addTearDown(shelvesDict.close);
+
+      await UserRepository(userDb).ensureSystemCollections();
+
+      final ThemeData theme = AppTheme.of(ThemeFamily.byId('mull'), Tone.light);
+      final MullColors c = theme.extension<MullColors>()!;
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: <Override>[
+              prefsProvider.overrideWithValue(prefs),
+              userDatabaseProvider.overrideWithValue(userDb),
+              dictProvider.overrideWithValue(shelvesDict),
+            ],
+            child: MaterialApp(
+              theme: theme,
+              home: const CollectionsScreen(),
+            ),
+          ),
+        );
+
+        for (int i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+          if (find.byType(YourLists).evaluate().isNotEmpty) break;
+        }
+
+        Finder cardContainer(Finder parent) => find.descendant(
+          of: parent,
+          matching: find.byWidgetPredicate(
+            (Widget w) => w is Container && w.decoration is BoxDecoration && (w.decoration! as BoxDecoration).borderRadius == Radii.cardR,
+          ),
+        );
+
+        expect(find.byType(YourLists), findsOneWidget);
+        expect(find.byType(BandRow), findsOneWidget);
+        expect(find.byType(TopicCard), findsOneWidget);
+
+        final BoxDecoration yoursDec = tester.widget<Container>(cardContainer(find.byType(YourLists))).decoration! as BoxDecoration;
+        final BoxDecoration bandsDec = tester.widget<Container>(cardContainer(find.byKey(const ValueKey<String>('bands')))).decoration! as BoxDecoration;
+        final BoxDecoration topicDec = tester.widget<Container>(cardContainer(find.byType(TopicCard))).decoration! as BoxDecoration;
+
+        expect(yoursDec.color, c.surfaceContainer);
+        expect(yoursDec.border, Border.all(color: c.outline));
+        expect(bandsDec.border, Border.all(color: c.outline));
+        expect(topicDec.border, Border.all(color: c.outline));
 
         await tester.pumpWidget(const SizedBox());
       });

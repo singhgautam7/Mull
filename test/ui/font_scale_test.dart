@@ -33,6 +33,7 @@ import 'package:mull/features/settings/settings_controller.dart';
 import 'package:mull/features/settings/settings_screen.dart';
 import 'package:mull/features/settings/theme_screen.dart';
 import 'package:mull/features/settings/welcome_screen.dart';
+import 'package:mull/features/settings/wotd_shelves_screen.dart';
 import 'package:mull/features/onboarding/onboarding_setup_page.dart';
 import 'package:mull/features/notes/notes_screen.dart';
 import 'package:mull/features/stats/stats_screen.dart';
@@ -217,6 +218,7 @@ void main() {
         const CollectionScreen(slug: UserRepository.bookmarksSlug),
         const MoreScreen(),
         const SettingsScreen(),
+        const WotdShelvesScreen(),
         const ThemeScreen(),
         const StatsScreen(),
         const NotesScreen(),

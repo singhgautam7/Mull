@@ -161,12 +161,18 @@ class PlatformSurfaces {
   static Future<void> syncWidgetSchedule({
     required DictionaryDb dict,
     required SharedPreferences prefs,
+    List<String> excludedBuiltin = const <String>[],
+    List<String> extraWordKeys = const <String>[],
   }) async {
-    // Thirty word-of-the-day picks (the first builds the pool, a DISTINCT
-    // join over three shelves): on the worker, never in the frames right
-    // after Home's first one.
-    final List<Map<String, String>> schedule = await dict.compute(_scheduleWork(DateTime.now()));
-    if (schedule.isEmpty) return;
+    // Thirty word-of-the-day picks from the enabled shelves: on the worker,
+    // never in the frames right after Home's first one.
+    final List<Map<String, String>> schedule = await dict.compute(
+      _scheduleWork(
+        DateTime.now(),
+        excludedBuiltin: excludedBuiltin,
+        extraWordKeys: extraWordKeys,
+      ),
+    );
     await prefs.setString(scheduleKey, jsonEncode(schedule));
     try {
       await _channel.invokeMethod<void>('refreshWidget');
@@ -175,21 +181,32 @@ class PlatformSurfaces {
     }
   }
 
-  /// Built synchronously, so the closure captures only [today] and is
-  /// sendable to the dictionary's worker isolate.
-  static List<Map<String, String>> Function(DictionaryDb) _scheduleWork(DateTime today) =>
-      (DictionaryDb db) => <Map<String, String>>[
-        for (int i = 0; i < scheduleDays; i++)
-          if (db.wordOfTheDay(today.add(Duration(days: i))) case final DictionaryWord w)
-            <String, String>{
-              'date': today.add(Duration(days: i)).toIso8601String().substring(0, 10),
-              'key': w.wordKey,
-              'word': w.headword,
-              'pos': w.pos,
-              'ipa': w.ipa ?? '',
-              'detail': w.definitionShort,
-            },
-      ];
+  /// Built synchronously, so the closure captures only serializable values and
+  /// is sendable to the dictionary's worker isolate.
+  static List<Map<String, String>> Function(DictionaryDb) _scheduleWork(
+    DateTime today, {
+    List<String> excludedBuiltin = const <String>[],
+    List<String> extraWordKeys = const <String>[],
+  }) =>
+      (DictionaryDb db) {
+        final List<String> pool = db.wordOfTheDayPool(
+          excludedBuiltinSlugs: excludedBuiltin.toSet(),
+          extraWordKeys: extraWordKeys,
+        );
+        return <Map<String, String>>[
+          for (int i = 0; i < scheduleDays; i++)
+            if (db.wordOfTheDayFromPool(pool, today.add(Duration(days: i)))
+                case final DictionaryWord w)
+              <String, String>{
+                'date': today.add(Duration(days: i)).toIso8601String().substring(0, 10),
+                'key': w.wordKey,
+                'word': w.headword,
+                'pos': w.pos,
+                'ipa': w.ipa ?? '',
+                'detail': w.definitionShort,
+              },
+        ];
+      };
 
   /// Arrivals while the app is open are pushed by the activity.
   static void listenForArrivals(void Function(Map<Object?, Object?> data) onArrival) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/database/dictionary_db.dart';
 import '../../core/motion/motion.dart';
 import '../../core/utils/platform_surfaces.dart';
 
@@ -34,6 +35,8 @@ class AppSettings {
     this.haptics = true,
     this.wotdEnabled = false,
     this.wotdMinutes = 8 * 60 + 30,
+    this.wotdExcludedBuiltin = const <String>[],
+    this.wotdIncludedUser = const <String>[],
     this.onboarded = false,
     this.deviceClass = DeviceClass.unknown,
     this.floatingHeader = true,
@@ -62,6 +65,14 @@ class AppSettings {
 
   /// Minutes after midnight the word of the day arrives.
   final int wotdMinutes;
+
+  /// Pre-built word shelves turned off for Word of the day. All pre-built
+  /// word shelves (`band`, `topic`) are on by default.
+  final List<String> wotdExcludedBuiltin;
+
+  /// User/system shelves turned on for Word of the day.
+  final List<String> wotdIncludedUser;
+
   final bool onboarded;
 
   /// Cached result of the one-off RAM check; [DeviceClass.unknown] until it
@@ -82,6 +93,13 @@ class AppSettings {
   MotionLevel get motionLevel => resolveMotionLevel(deviceClass);
 
   ThemeFamily get family => ThemeFamily.byId(familyId);
+
+  /// Whether [collection] contributes words to Word of the day.
+  bool isWotdShelfEnabled(Collection collection) {
+    if (collection.isUsers) return wotdIncludedUser.contains(collection.slug);
+    if (!collection.isMixable) return false;
+    return !wotdExcludedBuiltin.contains(collection.slug);
+  }
 
   /// The tone to render for a given platform brightness.
   Tone toneFor(Brightness platform) {
@@ -107,6 +125,8 @@ class AppSettings {
     bool? haptics,
     bool? wotdEnabled,
     int? wotdMinutes,
+    List<String>? wotdExcludedBuiltin,
+    List<String>? wotdIncludedUser,
     bool? onboarded,
     DeviceClass? deviceClass,
     bool? floatingHeader,
@@ -125,6 +145,8 @@ class AppSettings {
     haptics: haptics ?? this.haptics,
     wotdEnabled: wotdEnabled ?? this.wotdEnabled,
     wotdMinutes: wotdMinutes ?? this.wotdMinutes,
+    wotdExcludedBuiltin: wotdExcludedBuiltin ?? this.wotdExcludedBuiltin,
+    wotdIncludedUser: wotdIncludedUser ?? this.wotdIncludedUser,
     onboarded: onboarded ?? this.onboarded,
     deviceClass: deviceClass ?? this.deviceClass,
     floatingHeader: floatingHeader ?? this.floatingHeader,
@@ -144,6 +166,8 @@ class AppSettings {
   static const String kHaptics = 'linger.haptics';
   static const String kWotd = 'wotd.enabled';
   static const String kWotdMinutes = 'wotd.minutes';
+  static const String kWotdExcludedBuiltin = 'wotd.excludedBuiltin';
+  static const String kWotdIncludedUser = 'wotd.includedUser';
   static const String kOnboarded = 'app.onboarded';
   static const String kDeviceClass = 'motion.deviceClass';
   static const String kFloatingHeader = 'header.floating';
@@ -171,6 +195,12 @@ class AppSettings {
     haptics: prefs.getBool(kHaptics) ?? true,
     wotdEnabled: prefs.getBool(kWotd) ?? false,
     wotdMinutes: prefs.getInt(kWotdMinutes) ?? 8 * 60 + 30,
+    wotdExcludedBuiltin: List<String>.unmodifiable(
+      prefs.getStringList(kWotdExcludedBuiltin) ?? const <String>[],
+    ),
+    wotdIncludedUser: List<String>.unmodifiable(
+      prefs.getStringList(kWotdIncludedUser) ?? const <String>[],
+    ),
     onboarded: prefs.getBool(kOnboarded) ?? false,
     deviceClass: _named(DeviceClass.values, prefs.getString(kDeviceClass), DeviceClass.unknown),
     floatingHeader: prefs.getBool(kFloatingHeader) ?? true,
@@ -256,6 +286,32 @@ class SettingsController extends Notifier<AppSettings> {
     await _prefs.setBool(AppSettings.kWotd, on);
     if (minutes != null) await _prefs.setInt(AppSettings.kWotdMinutes, minutes);
     await PlatformSurfaces.scheduleReminder();
+  }
+
+  /// Toggles whether [collection] supplies words for Word of the day.
+  Future<void> setWotdShelf(Collection collection, {required bool enabled}) async {
+    if (collection.isUsers) {
+      final Set<String> next = state.wotdIncludedUser.toSet();
+      if (enabled) {
+        next.add(collection.slug);
+      } else {
+        next.remove(collection.slug);
+      }
+      final List<String> list = List<String>.unmodifiable(next.toList()..sort());
+      state = state.copyWith(wotdIncludedUser: list);
+      await _prefs.setStringList(AppSettings.kWotdIncludedUser, list);
+      return;
+    }
+    if (!collection.isMixable) return;
+    final Set<String> next = state.wotdExcludedBuiltin.toSet();
+    if (enabled) {
+      next.remove(collection.slug);
+    } else {
+      next.add(collection.slug);
+    }
+    final List<String> list = List<String>.unmodifiable(next.toList()..sort());
+    state = state.copyWith(wotdExcludedBuiltin: list);
+    await _prefs.setStringList(AppSettings.kWotdExcludedBuiltin, list);
   }
 
   /// Runs once per install, after the first frame: [probe] returns (total RAM

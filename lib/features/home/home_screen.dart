@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/nav_bar.dart';
 import '../../core/database/dictionary_db.dart';
+import '../../core/database/user_db.dart';
 import '../../core/motion/motion.dart';
 import '../../core/providers.dart';
 import '../../core/router/router.dart';
@@ -22,6 +23,7 @@ import '../../shared/widgets/app_tooltip.dart';
 import '../../shared/widgets/dashed_border.dart';
 import '../../shared/widgets/progress.dart';
 import '../../shared/widgets/section_header.dart';
+import '../../shared/widgets/states.dart';
 import '../../shared/widgets/two_column_grid.dart';
 import '../collections/collection_cards.dart';
 import '../collections/shelf_edit_screen.dart';
@@ -96,10 +98,19 @@ class HomeScreen extends ConsumerWidget {
                     entries: const <AppMenuEntry<String>>[
                       AppMenuEntry<String>(value: 'collections', label: 'All shelves', icon: Icons.grid_view_rounded),
                       AppMenuEntry<String>(value: 'stats', label: 'Stats', icon: Icons.bar_chart_rounded),
+                      AppMenuEntry<String>(value: 'wotd', label: 'Configure word of the day', icon: Icons.wb_sunny_outlined),
                     ],
                   );
                   if (!context.mounted || a == null) return;
-                  unawaited(context.push<void>(a == 'collections' ? Routes.collections : Routes.stats));
+                  unawaited(
+                    context.push<void>(
+                      switch (a) {
+                        'collections' => Routes.collections,
+                        'stats' => Routes.stats,
+                        _ => Routes.wotdShelves,
+                      },
+                    ),
+                  );
                 },
               ),
             ),
@@ -128,7 +139,7 @@ class HomeScreen extends ConsumerWidget {
 }
 
 /// The word of the day comes off the worker; until it lands the card's
-/// frame and label hold the top of the screen and the rest fades in, so
+/// frame and label hold the top of the screen with a shimmer skeleton so
 /// nothing below jumps by a whole card.
 class _WotdSection extends ConsumerWidget {
   const _WotdSection();
@@ -137,9 +148,12 @@ class _WotdSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<DictionaryWord?> wotd = ref.watch(wordOfTheDayProvider);
     final DictionaryWord? word = wotd.value;
-    if (wotd.hasValue && word == null) return const SizedBox.shrink();
+    if (!wotd.isLoading && wotd.hasValue && word == null) {
+      return const SizedBox.shrink();
+    }
     return _WordOfTheDay(
       word: word,
+      loading: word == null || wotd.isLoading,
       example: word == null ? null : ref.watch(_wotdExampleProvider(word.wordKey)).value,
     );
   }
@@ -175,6 +189,12 @@ class _RecentSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final MullColors c = context.colors;
+    final bool lookupsLoading = ref.watch(
+      recentLookupsProvider.select((AsyncValue<List<String>> v) => v.isLoading && !v.hasValue),
+    );
+    if (lookupsLoading) {
+      return const Delayed(child: _RecentSkeleton());
+    }
     final bool empty = ref.watch(recentLookupsProvider.select((AsyncValue<List<String>> v) => (v.value ?? const <String>[]).isEmpty));
     if (empty) {
       return Padding(
@@ -198,7 +218,11 @@ class _RecentSection extends ConsumerWidget {
         ),
       );
     }
-    final List<DictionaryWord> recentWords = ref.watch(_recentWordsProvider).value ?? const <DictionaryWord>[];
+    final AsyncValue<List<DictionaryWord>> wordsAsync = ref.watch(_recentWordsProvider);
+    final List<DictionaryWord> recentWords = wordsAsync.value ?? const <DictionaryWord>[];
+    if (recentWords.isEmpty && wordsAsync.isLoading) {
+      return const Delayed(child: _RecentSkeleton());
+    }
     // A row, not a fixed-height list: the chips are as tall as their text.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -211,24 +235,66 @@ class _RecentSection extends ConsumerWidget {
   }
 }
 
+class _RecentSkeleton extends StatelessWidget {
+  const _RecentSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final MullColors c = context.colors;
+    Widget chip(double width) => Container(
+      width: width,
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.surfaceContainer,
+        borderRadius: Radii.fullR,
+        border: Border.all(color: c.outline),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          SkeletonLine(width: 72, height: 11),
+          SizedBox(height: 5),
+          SkeletonLine(width: 110, height: 9),
+        ],
+      ),
+    );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: Space.screen),
+      child: Row(
+        spacing: Space.sm,
+        children: <Widget>[chip(168), chip(192)],
+      ),
+    );
+  }
+}
+
 class _ShelfGrid extends ConsumerWidget {
   const _ShelfGrid();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final List<Collection> grid = ref.watch(homeCollectionsProvider);
+    final bool settling = ref.watch(collectionKeysSettlingProvider);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.screen),
       child: TwoColumnGrid(
         children: <Widget>[
           for (final Collection x in grid)
             Consumer(
-              builder: (BuildContext context, WidgetRef ref, Widget? _) => TopicCard(
-                collection: x,
-                progress: ref.watch(progressOfProvider(x.slug)),
-                compact: true,
-                onTap: () => context.push(Routes.collection(x.slug)),
-              ),
+              builder: (BuildContext context, WidgetRef ref, Widget? _) {
+                final Widget card = TopicCard(
+                  collection: x,
+                  progress: ref.watch(progressOfProvider(x.slug)),
+                  compact: true,
+                  onTap: () => context.push(Routes.collection(x.slug)),
+                );
+                return settling
+                    ? Delayed(placeholder: card, child: const SkeletonCard())
+                    : card;
+              },
             ),
           _NewListCard(onTap: () => openShelfEditor(context)),
         ],
@@ -242,11 +308,37 @@ class _YourShelves extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final MullColors c = context.colors;
     final List<Collection> yours = ref
         .watch(collectionsProvider)
         .where((Collection x) => x.isUsers)
         .take(HomeScreen.yourShelvesShown)
         .toList();
+    final bool settling =
+        ref.watch(userCollectionsProvider.select((AsyncValue<List<UserCollection>> v) => v.isLoading)) ||
+        ref.watch(collectionKeysSettlingProvider);
+    if (yours.isEmpty && settling) {
+      return Delayed(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.screen),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.surfaceContainer,
+              borderRadius: Radii.cardR,
+              border: Border.all(color: c.outline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: <Widget>[
+                const SkeletonRow(),
+                Divider(color: c.divider, height: 1),
+                const SkeletonRow(),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return YourLists(collections: yours, onOpen: (Collection x) => context.push(Routes.collection(x.slug)));
   }
 }
@@ -255,11 +347,16 @@ class _YourShelves extends ConsumerWidget {
 /// radius, section label in `accent`, headword 42, IPA, POS, short
 /// definition, example.
 class _WordOfTheDay extends StatelessWidget {
-  const _WordOfTheDay({required this.word, required this.example});
+  const _WordOfTheDay({
+    required this.word,
+    required this.loading,
+    required this.example,
+  });
 
   /// Null for the frames before the worker answers: the frame and the label
-  /// show, the body fades in when it lands.
+  /// show, a shimmer skeleton holds the space and cross-fades when ready.
   final DictionaryWord? word;
+  final bool loading;
   final String? example;
 
   @override
@@ -269,7 +366,7 @@ class _WordOfTheDay extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.screen),
       child: Pressable(
-        onTap: word == null ? null : () => showWordSheet(context, wordKey: word.wordKey),
+        onTap: loading || word == null ? null : () => showWordSheet(context, wordKey: word.wordKey),
         child: Container(
           padding: const EdgeInsets.all(Space.lg),
           decoration: BoxDecoration(
@@ -285,49 +382,53 @@ class _WordOfTheDay extends StatelessWidget {
                 duration: Motion.of(context, Motion.reflow),
                 curve: Motion.curveOf(context, Motion.decelerate),
                 alignment: Alignment.topLeft,
-                child: word == null
-                    ? const SizedBox(width: double.infinity)
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                    const SizedBox(height: Space.sm),
-                    // 42 at most, stepping down by grapheme count like the card,
-                    // and never scaled: a headword is never broken mid-word.
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        word.headword,
-                        style: MullType.headwordAt(math.max(1, MullType.headwordStep(word.headword)))
-                            .copyWith(fontSize: MullType.headwordStep(word.headword) <= 1 ? 42 : null, color: c.onSurface),
-                        textScaler: TextScaler.noScaling,
-                        softWrap: false,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: Space.sm,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        if (word.ipa != null)
-                          Text(word.ipa!, style: MullType.monoTabular.copyWith(color: c.onSurfaceVariant)),
-                        Text(
-                          posLabel(word.pos),
-                          style: MullType.label.copyWith(fontStyle: FontStyle.italic, color: c.onSurfaceMuted),
+                child: SkeletonCrossFade(
+                  loading: loading || word == null,
+                  placeholder: const _WotdSkeleton(),
+                  child: word == null
+                      ? const SizedBox(width: double.infinity)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            const SizedBox(height: Space.sm),
+                            // 42 at most, stepping down by grapheme count like the card,
+                            // and never scaled: a headword is never broken mid-word.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                word.headword,
+                                style: MullType.headwordAt(math.max(1, MullType.headwordStep(word.headword)))
+                                    .copyWith(fontSize: MullType.headwordStep(word.headword) <= 1 ? 42 : null, color: c.onSurface),
+                                textScaler: TextScaler.noScaling,
+                                softWrap: false,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: Space.sm,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: <Widget>[
+                                if (word.ipa != null)
+                                  Text(word.ipa!, style: MullType.monoTabular.copyWith(color: c.onSurfaceVariant)),
+                                Text(
+                                  posLabel(word.pos),
+                                  style: MullType.label.copyWith(fontStyle: FontStyle.italic, color: c.onSurfaceMuted),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: Space.md),
+                            Text(word.definitionShort, style: MullType.body.copyWith(fontSize: 16, color: c.onSurface)),
+                            if (example != null) ...<Widget>[
+                              const SizedBox(height: Space.sm),
+                              Text(
+                                example!,
+                                style: MullType.note.copyWith(color: c.onSurfaceVariant, fontStyle: FontStyle.italic),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: Space.md),
-                    Text(word.definitionShort, style: MullType.body.copyWith(fontSize: 16, color: c.onSurface)),
-                    if (example != null) ...<Widget>[
-                      const SizedBox(height: Space.sm),
-                      Text(
-                        example!,
-                        style: MullType.note.copyWith(color: c.onSurfaceVariant, fontStyle: FontStyle.italic),
-                      ),
-                    ],
-                        ],
-                      ),
+                ),
               ),
             ],
           ),
@@ -335,6 +436,25 @@ class _WordOfTheDay extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WotdSkeleton extends StatelessWidget {
+  const _WotdSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      SizedBox(height: Space.sm),
+      SkeletonLine(width: 170, height: 34, radius: Radii.thumb),
+      SizedBox(height: Space.sm),
+      SkeletonLine(width: 110, height: 12),
+      SizedBox(height: Space.md),
+      SkeletonLine(width: double.infinity, height: 16),
+      SizedBox(height: 6),
+      SkeletonLine(width: 220, height: 16),
+    ],
+  );
 }
 
 /// Progress ring, title, "{seen} / {total} seen", a small launcher.

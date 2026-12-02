@@ -360,22 +360,81 @@ final Provider<Map<String, Progress>> collectionProgressProvider =
       };
     });
 
-/// One word a day, the same for everyone on the same day: picked from the
-/// banded words by the day number, so it never needs storing.
-///
-/// On the worker: the first pick builds the pool (a DISTINCT join over three
-/// shelves, 31 ms on a laptop, so about 100 ms on the emulator and more on a
-/// phone), which used to run inside Home's first build.
-final FutureProvider<DictionaryWord?> wordOfTheDayProvider =
-    FutureProvider<DictionaryWord?>(
-      (Ref ref) => ref.watch(dictProvider).compute(wordOfTheDayWork(DateTime.now())),
-    );
+/// Resolved shelf configuration for Word of the day: which pre-built word
+/// shelves are excluded and which extra keys come from enabled user shelves.
+typedef WotdSources = ({List<String> excluded, List<String> extra, String signature});
 
-/// Built synchronously so the closure captures only [day] (CLAUDE.md:
-/// a closure made inside an async body cannot be sent). Public for
+final Provider<WotdSources> wotdSourcesProvider = Provider<WotdSources>((Ref ref) {
+  final List<String> excluded = List<String>.of(
+    ref.watch(settingsProvider.select((AppSettings s) => s.wotdExcludedBuiltin)),
+  )..sort();
+  final List<String> includedUser = ref.watch(
+    settingsProvider.select((AppSettings s) => s.wotdIncludedUser),
+  );
+  final List<String> extra = <String>[];
+  if (includedUser.isNotEmpty) {
+    final Map<String, List<String>> userKeys =
+        ref.watch(userCollectionKeysProvider).value ?? const <String, List<String>>{};
+    final Set<String> seen = <String>{};
+    for (final String slug in includedUser) {
+      for (final String k in userKeys[slug] ?? const <String>[]) {
+        if (seen.add(k)) extra.add(k);
+      }
+    }
+    extra.sort();
+  }
+  return (
+    excluded: excluded,
+    extra: extra,
+    signature: '${excluded.join(',')}|${extra.join(',')}',
+  );
+});
+
+/// One word a day, deterministic per calendar day from the enabled shelves
+/// (all pre-built word shelves by default, plus any enabled user shelves).
+/// Runs off the UI isolate via [DictionaryDb.compute].
+final FutureProvider<DictionaryWord?> wordOfTheDayProvider =
+    FutureProvider<DictionaryWord?>((Ref ref) async {
+      final DictionaryDb dict = ref.watch(dictProvider);
+      final List<String> excluded = List<String>.of(
+        ref.watch(settingsProvider.select((AppSettings s) => s.wotdExcludedBuiltin)),
+      )..sort();
+      final List<String> includedUser = ref.watch(
+        settingsProvider.select((AppSettings s) => s.wotdIncludedUser),
+      );
+      final List<String> extra = <String>[];
+      if (includedUser.isNotEmpty) {
+        final Map<String, List<String>> userKeys = await ref.watch(userCollectionKeysProvider.future);
+        final Set<String> seen = <String>{};
+        for (final String slug in includedUser) {
+          for (final String k in userKeys[slug] ?? const <String>[]) {
+            if (seen.add(k)) extra.add(k);
+          }
+        }
+        extra.sort();
+      }
+      return dict.compute(
+        wordOfTheDayWork(
+          DateTime.now(),
+          excludedBuiltin: excluded,
+          extraWordKeys: extra,
+        ),
+      );
+    });
+
+/// Built synchronously so the closure captures only primitive/list arguments
+/// (CLAUDE.md: a closure made inside an async body cannot be sent). Public for
 /// `off_main_isolate_test.dart`.
-DictionaryWord? Function(DictionaryDb) wordOfTheDayWork(DateTime day) =>
-    (DictionaryDb db) => db.wordOfTheDay(day);
+DictionaryWord? Function(DictionaryDb) wordOfTheDayWork(
+  DateTime day, {
+  List<String> excludedBuiltin = const <String>[],
+  List<String> extraWordKeys = const <String>[],
+}) =>
+    (DictionaryDb db) => db.wordOfTheDay(
+      day,
+      excludedBuiltinSlugs: excludedBuiltin.toSet(),
+      extraWordKeys: extraWordKeys,
+    );
 
 final StreamProvider<List<String>> recentLookupsProvider =
     StreamProvider<List<String>>(

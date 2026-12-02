@@ -206,6 +206,23 @@ class _MullAppState extends ConsumerState<MullApp> {
         ),
       );
     }
+    // Keep the launcher widget's 30-day schedule aligned with WOTD shelf
+    // settings and enabled user shelves.
+    ref.listen<String>(
+      wotdSourcesProvider.select((WotdSources src) => src.signature),
+      (String? old, String next) {
+        if (!_widgetSynced || old == next) return;
+        final WotdSources src = ref.read(wotdSourcesProvider);
+        unawaited(
+          PlatformSurfaces.syncWidgetSchedule(
+            dict: dict.value,
+            prefs: ref.read(prefsProvider),
+            excludedBuiltin: src.excluded,
+            extraWordKeys: src.extra,
+          ),
+        );
+      },
+    );
     if (!_widgetSynced) {
       _widgetSynced = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -215,6 +232,7 @@ class _MullAppState extends ConsumerState<MullApp> {
         final AppSettings settings = ref.read(settingsProvider);
         final Color? widgetSeed = ref.read(_widgetThemeKeyProvider).seed;
         final SharedPreferences prefs = ref.read(prefsProvider);
+        final WotdSources wotdSrc = ref.read(wotdSourcesProvider);
         await PlatformSurfaces.syncWidgetTheme(
           settings: settings,
           seed: widgetSeed,
@@ -227,6 +245,8 @@ class _MullAppState extends ConsumerState<MullApp> {
         await PlatformSurfaces.syncWidgetSchedule(
           dict: dict.value,
           prefs: prefs,
+          excludedBuiltin: wotdSrc.excluded,
+          extraWordKeys: wotdSrc.extra,
         );
         // The reminder reads that schedule; re-arm it from the saved setting
         // so an install that predates the alarm gets one.

@@ -822,23 +822,125 @@ class DictionaryDb {
       .map(DictionaryWord._from)
       .toList();
 
-  /// One word a day, the same for everyone on the same day: picked from the
-  /// banded words by the day number, so it never needs storing. The home
-  /// screen and the launcher widget's schedule both come through here.
-  DictionaryWord? wordOfTheDay(DateTime date) {
-    final List<String> keys = _wordOfTheDayPool;
-    if (keys.isEmpty) return null;
-    final int day = date.difference(DateTime(2026)).inDays;
-    // A stride coprime with most sizes, so consecutive days are not neighbours.
-    return byKey(keys[(day * 7919) % keys.length]);
+  static final RegExp _wotdInappropriatePattern = RegExp(
+    r'\b(adultery|anal|anus|aphrodisiac|bastard|bestiality|bitch|buggery|castrate|chlamydia|'
+    r'clitoris|cock|copulate|cunt|dick|ejaculate|ejaculation|erotic|faggot|fetish|fuck|'
+    r'geld|genital|genitals|genocide|horny|incest|intercourse|kike|lewd|libido|'
+    r'malignancy|masturbate|masturbation|metastasis|molest|nigger|orgasm|paedophile|'
+    r'pedophile|penis|phallus|porn|pornography|prostitute|prostitution|pussy|rape|'
+    r'raping|rapist|raunchy|rectum|scrotum|semen|sex|sexual|shit|slut|sodomy|spastic|'
+    r'suicide|testicle|testicles|toxoplasmosis|ulcerative|vagina|venereal|vulva|whore)\b'
+    r'|\((?:vulgar|offensive|derogatory|taboo|obscene)\b',
+    caseSensitive: false,
+  );
+
+  static bool isAppropriateForWotd({
+    required String headwordNorm,
+    required String definitionShort,
+    required String definitionFull,
+  }) {
+    final String combined = '$headwordNorm $definitionShort $definitionFull'.trim();
+    if (definitionShort.trim().isEmpty && definitionFull.trim().isEmpty) {
+      return false;
+    }
+    return !_wotdInappropriatePattern.hasMatch(combined);
   }
 
-  /// Read once per open connection: the widget schedule asks thirty times.
-  late final List<String> _wordOfTheDayPool = collectionWordKeys(<String>[
-    'everyday',
-    'well_read',
-    'uncommon',
-  ]);
+  String? _wotdCacheSig;
+  List<String> _wotdCachePool = const <String>[];
+
+  /// Word keys eligible for Word of the Day across the selected shelves.
+  /// Built-in word shelves (`band` and `topic`, never `idiom` or `pairs`) are
+  /// included unless listed in [excludedBuiltinSlugs]. [extraWordKeys] come
+  /// from enabled user shelves and are filtered against `words` so idioms and
+  /// phrases are never selected. Appropriate entries are preferred whenever at
+  /// least one clean candidate exists.
+  List<String> wordOfTheDayPool({
+    Set<String> excludedBuiltinSlugs = const <String>{},
+    Iterable<String> extraWordKeys = const <String>[],
+  }) {
+    final List<String> sortedExcluded = excludedBuiltinSlugs.toList()..sort();
+    final List<String> sortedExtra = extraWordKeys.toSet().toList()..sort();
+    final String sig = '${sortedExcluded.join(',')}|${sortedExtra.join(',')}';
+    if (_wotdCacheSig == sig) return _wotdCachePool;
+
+    final List<String> clean = <String>[];
+    final List<String> fallback = <String>[];
+    final Set<String> seenClean = <String>{};
+    final Set<String> seenAll = <String>{};
+
+    void consider(Row r) {
+      final String wk = r['word_key'] as String;
+      if (!seenAll.add(wk)) return;
+      fallback.add(wk);
+      if (isAppropriateForWotd(
+        headwordNorm: r['headword_norm'] as String,
+        definitionShort: r['definition_short'] as String,
+        definitionFull: r['definition_full'] as String,
+      )) {
+        if (seenClean.add(wk)) clean.add(wk);
+      }
+    }
+
+    final String notIn = sortedExcluded.isEmpty
+        ? ''
+        : ' AND c.slug NOT IN (${List<String>.filled(sortedExcluded.length, '?').join(',')})';
+    final ResultSet builtIn = _db.select(
+      'SELECT DISTINCT w.word_key, w.headword_norm, w.definition_short, w.definition_full '
+      'FROM collection_words cw '
+      'JOIN collections c ON c.id = cw.collection_id '
+      'JOIN words w ON w.word_key = cw.word_key '
+      "WHERE c.kind IN ('band', 'topic')$notIn "
+      'ORDER BY c.sort_order, cw.position',
+      sortedExcluded,
+    );
+    for (final Row r in builtIn) {
+      consider(r);
+    }
+
+    for (int i = 0; i < sortedExtra.length; i += 250) {
+      final List<String> chunk = sortedExtra.sublist(i, min(i + 250, sortedExtra.length));
+      final String marks = List<String>.filled(chunk.length, '?').join(',');
+      final ResultSet rs = _db.select(
+        'SELECT word_key, headword_norm, definition_short, definition_full '
+        'FROM words WHERE word_key IN ($marks) ORDER BY word_key',
+        chunk,
+      );
+      for (final Row r in rs) {
+        consider(r);
+      }
+    }
+
+    _wotdCacheSig = sig;
+    _wotdCachePool = clean.isNotEmpty ? clean : fallback;
+    return _wotdCachePool;
+  }
+
+  /// Picks one word for [date] from [pool] using a deterministic coprime stride
+  /// so every word in the pool is visited once before repeating.
+  DictionaryWord? wordOfTheDayFromPool(List<String> pool, DateTime date) {
+    if (pool.isEmpty) return null;
+    final int day = date.difference(DateTime(2026)).inDays;
+    int stride = pool.length <= 2 ? 1 : 7919;
+    while (stride > 1 && stride.gcd(pool.length) != 1) {
+      stride--;
+    }
+    final int index = ((day * stride) % pool.length + pool.length) % pool.length;
+    return byKey(pool[index]);
+  }
+
+  /// One word a day for [date] from the enabled shelves.
+  DictionaryWord? wordOfTheDay(
+    DateTime date, {
+    Set<String> excludedBuiltinSlugs = const <String>{},
+    Iterable<String> extraWordKeys = const <String>[],
+  }) {
+    final List<String> pool = wordOfTheDayPool(
+      excludedBuiltinSlugs: excludedBuiltinSlugs,
+      extraWordKeys: extraWordKeys,
+    );
+    return wordOfTheDayFromPool(pool, date);
+  }
 
   /// The wider learning set used only when a shelf cannot supply three fair
   /// quiz distractors. It remains local and read-only.

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/database/dictionary_db.dart';
+import '../../core/providers.dart';
 import '../../core/router/router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
@@ -15,8 +17,11 @@ import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/chips.dart';
 import '../../core/motion/motion.dart';
 import 'floating_header_sheet.dart';
+import 'info_screens.dart';
+import 'more_screen.dart';
 import 'settings_controller.dart';
 import 'settings_widgets.dart';
+import 'wotd_shelves_screen.dart' show wotdEligibleShelves;
 
 /// HANDOFF 3.10, regrouped the way Kuber does it: a hub that opens clear
 /// pages (Look and feel, Words, Reminders), every setting on exactly one.
@@ -226,9 +231,28 @@ class SettingsScreen extends ConsumerWidget {
           PillMode.scrollStop => 'When scrolling stops',
         };
 
+  static String wotdShelvesSummary(AppSettings s, List<Collection> wordShelves) {
+    if (s.wotdExcludedBuiltin.isEmpty && s.wotdIncludedUser.isEmpty) {
+      return 'All pre-built shelves';
+    }
+    final int enabled = wordShelves.where(s.isWotdShelfEnabled).length;
+    if (enabled == 0) return 'No shelves selected';
+    return '${plural(enabled, 'shelf', 'shelves')} selected';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppSettings s = ref.watch(settingsProvider);
+    final int? entries = ref.watch(headwordCountProvider).value;
+    final String? version = ref.watch(appVersionProvider).value;
+    final List<Collection> wordShelves =
+        s.wotdExcludedBuiltin.isEmpty && s.wotdIncludedUser.isEmpty
+            ? const <Collection>[]
+            : wotdEligibleShelves(
+                ref.watch(collectionsProvider),
+                ref.watch(shelfKindsProvider),
+              );
+
     return SettingsScaffold(
       title: 'Settings',
       children: <Widget>[
@@ -241,13 +265,11 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: themeSummary(s),
               onTap: () => _open(context, const LookSettingsScreen()),
             ),
-            SettingsRow(
-              icon: Icons.menu_book_outlined,
-              label: 'Words',
-              subtitle:
-                  '${s.spelling == Spelling.british ? 'British' : 'American'} spelling, UK voice',
-              onTap: () => _open(context, const WordsSettingsScreen()),
-            ),
+          ],
+        ),
+        SettingsGroup(
+          label: 'General',
+          children: <Widget>[
             SettingsRow(
               icon: Icons.notifications_none_rounded,
               label: 'Reminders',
@@ -255,6 +277,54 @@ class SettingsScreen extends ConsumerWidget {
                   ? 'Word of the day at ${clock(s.wotdMinutes)}'
                   : 'Word of the day is off',
               onTap: () => _open(context, const RemindersSettingsScreen()),
+            ),
+            SettingsRow(
+              icon: Icons.wb_sunny_outlined,
+              label: 'Word of the day',
+              subtitle: wotdShelvesSummary(s, wordShelves),
+              onTap: () => unawaited(context.push(Routes.wotdShelves)),
+            ),
+            SettingsRow(
+              icon: Icons.storage_rounded,
+              label: 'Data',
+              subtitle: 'Export, import and reset',
+              onTap: () => unawaited(context.push(Routes.data)),
+            ),
+          ],
+        ),
+        SettingsGroup(
+          label: 'About',
+          children: <Widget>[
+            SettingsRow(
+              icon: Icons.spellcheck_rounded,
+              label: 'Words',
+              subtitle:
+                  '${s.spelling == Spelling.british ? 'British' : 'American'} spelling, UK voice',
+              onTap: () => _open(context, const WordsSettingsScreen()),
+            ),
+            SettingsRow(
+              icon: Icons.key_outlined,
+              label: 'Permissions',
+              subtitle: 'Notifications',
+              onTap: () => unawaited(context.push(Routes.permissions)),
+            ),
+            SettingsRow(
+              icon: Icons.shield_outlined,
+              label: 'Privacy',
+              subtitle: 'Offline only',
+              onTap: () => unawaited(context.push(Routes.privacy)),
+            ),
+            SettingsRow(
+              icon: Icons.menu_book_outlined,
+              label: 'Dictionary',
+              subtitle: entries == null ? 'Entries' : '${grouped(entries)} entries',
+              onTap: () => unawaited(context.push(Routes.dictionary)),
+            ),
+            SettingsRow(
+              icon: Icons.info_outline_rounded,
+              label: 'About Mull',
+              subtitle: version ?? 'Version',
+              onTap: () => unawaited(context.push(Routes.about)),
             ),
           ],
         ),
