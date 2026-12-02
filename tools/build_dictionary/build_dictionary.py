@@ -2747,9 +2747,19 @@ def main(argv=None) -> int:
         while wkey in words_by_key:
             wkey = f"{m_hn}|{pw_pos}|2"
 
+        m_roots = {r for r in get_roots(m_hn) if len(r) >= 4}
+        pw_def_toks = re.findall(r"[a-zA-Z]+", pw_def.lower()) if pw_def else []
+        pw_def_circular = any(
+            t == m_hn or bool(m_roots & {r for r in get_roots(t) if len(r) >= 4})
+            for t in pw_def_toks
+        )
         if rel_type == "synonym":
-            full = f"A synonym of {pw_headword}: {pw_def}" if pw_def else f"A synonym of {pw_headword}."
-            short = f"Synonym of {pw_headword}."
+            if pw_def and not pw_def_circular:
+                full = pw_def
+                short = short_definition(pw_def)
+            else:
+                full = f"A synonym of {pw_headword}: {pw_def}" if pw_def else f"A synonym of {pw_headword}."
+                short = f"Synonym of {pw_headword}."
         elif rel_type == "antonym":
             full = f"An antonym or opposite of {pw_headword}: opposite of {pw_def}" if pw_def else f"An antonym of {pw_headword}."
             short = f"Opposite of {pw_headword}."
@@ -2784,12 +2794,17 @@ def main(argv=None) -> int:
         words_by_hn[w["headword_norm"]].append(w)
 
     known_family = collections.defaultdict(set)
+    wn_direct = collections.defaultdict(set)
     for (wn_h, wn_p), fams in wn_family.items():
         h_norm = norm(wn_h)
         for fw, fp in fams:
             fw_norm = norm(fw)
-            known_family[h_norm].add(fw_norm)
-            known_family[fw_norm].add(h_norm)
+            wn_direct[h_norm].add(fw_norm)
+            wn_direct[fw_norm].add(h_norm)
+    for h_norm, rels in wn_direct.items():
+        known_family[h_norm].update(rels)
+        for r in rels:
+            known_family[h_norm].update(wn_direct.get(r, ()))
     for k, fw, fp in word_family:
         h_norm = k.split("|")[0]
         fw_norm = norm(fw)
@@ -2928,6 +2943,65 @@ def main(argv=None) -> int:
 
     print(f"Symmetrized relations: +{new_syn_links:,} synonyms, +{new_ant_links:,} antonyms, +{new_fam_links:,} word family links")
 
+    # Apply non-circular rewrites (v2 lookup on new_words, non_circular_cache.jsonl, and curated non_circular.yaml)
+    words_by_key = {w["word_key"]: w for w in words}
+    new_keys = {w["word_key"] for w in new_words}
+    for key, tried in attempts.items():
+        if key not in new_keys:
+            continue
+        v2_passes = [a for a in tried if a.get("rules_version") == "v2" and a.get("qa_passed")]
+        if not v2_passes:
+            continue
+        best_v2 = v2_passes[-1]
+        o = best_v2["output"]
+        w = words_by_key[key]
+        if not w["in_learning_set"]:
+            w.update(
+                definition_short=o["definition_short"],
+                definition_full=o["definition_full"],
+                definition_source="llm_rewrite_v2",
+                generated_at=best_v2.get("generated_at"),
+            )
+
+    nc_cache_path = args.work / "non_circular_cache.jsonl"
+    nc_applied = 0
+    if nc_cache_path.exists():
+        nc_latest = {}
+        for line in nc_cache_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            if rec.get("qa_passed") and rec.get("output") and rec.get("word_key"):
+                nc_latest[rec["word_key"]] = rec
+        for key, rec in nc_latest.items():
+            w = words_by_key.get(key)
+            if not w or w["in_learning_set"]:
+                continue
+            o = rec["output"]
+            if o.get("definition_short") and o.get("definition_full"):
+                w.update(
+                    definition_short=o["definition_short"],
+                    definition_full=o["definition_full"],
+                    definition_source="non_circular_v3",
+                    generated_at=rec.get("generated_at"),
+                )
+                nc_applied += 1
+    if nc_applied:
+        print(f"Applied {nc_applied:,} non-circular rewrites from {nc_cache_path.name}.")
+
+    for key, cdata in cur_non_circular.items():
+        if key in words_by_key:
+            w = words_by_key[key]
+            w.update(
+                definition_short=cdata["definition_short"],
+                definition_full=cdata["definition_full"],
+                definition_source="curated_non_circular",
+            )
+
     # ---- sample: the learning set, the coverage words, and N random lookup words
     if args.sample:
         rnd = random.Random(1)
@@ -2971,18 +3045,30 @@ def main(argv=None) -> int:
     db_path = args.work / "dictionary.db"
     emit(db_path, words, examples, synonyms, antonyms, word_family, aliases, phrases, coll_defs, coll_members, word_tags, pairs, meta)
 
-    # ---- Permanent QA gating check on learning set definitions (Rule R3/R6 circularity)
+    # ---- Permanent QA gating check on learning set & summary of R3/R6 across all words
     try:
-        from qa_definitions import QAChecker
+        from qa_definitions import QAChecker, FUNCTION_WORDS
         checker = QAChecker(db_path)
-        qa_report = checker.run_all(scope="learning")
+        qa_report = checker.run_all(scope="all")
         circular_flags = [f for f in qa_report["flags"] if f.get("in_learning_set") and f.get("rule") in ("R3", "R6")]
         if circular_flags:
             print(f"\n[FATAL] Permanent QA check failed: {len(circular_flags)} circular definitions in learning set!")
             for f in circular_flags[:10]:
                 print(f"  {f['word_key']}: {f['rule']} - {f['detail']}")
             return 1
+        all_r6 = [f for f in qa_report["flags"] if f.get("rule") == "R6"]
+        genuine_r3_keys = {
+            f["word_key"]
+            for f in qa_report["flags"]
+            if f.get("rule") == "R3"
+            and "is harder than headword" not in f["detail"]
+            and not (
+                f["headword"].lower() in FUNCTION_WORDS
+                and ("contains the headword" in f["detail"] or "contains family word" in f["detail"])
+            )
+        }
         print(f"Permanent QA check passed: 0 circularity flags on {qa_report['summary']['learning_words_checked']:,} learning set words.")
+        print(f"  Full DB check ({qa_report['summary']['total_checked']:,} rows): {len(genuine_r3_keys):,} genuine R3 circular keys, {len(all_r6):,} R6 flags.")
     except Exception as e:
         print(f"\n[FATAL] Permanent QA check error: {e}")
         return 1
