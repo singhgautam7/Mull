@@ -29,6 +29,8 @@ import '../collections/collection_cards.dart';
 import '../collections/shelf_edit_screen.dart';
 import '../dictionary/add_to_list_sheet.dart';
 import '../dictionary/word_sheet.dart';
+import 'home_widgets.dart';
+import 'home_widgets_config.dart';
 
 /// The word of the day's first example, read once per word and off the
 /// build that shows it (a provider computes on first watch, so the read sits
@@ -76,10 +78,21 @@ class HomeScreen extends ConsumerWidget {
     return 'Good evening';
   }
 
+  Widget _widgetFor(HomeWidgetId id) => switch (id) {
+    HomeWidgetId.wordOfDay => const _WotdSection(),
+    HomeWidgetId.dueRevisit => const DueToRevisitWidget(),
+    HomeWidgetId.continueShelf => const _ContinueSection(),
+    HomeWidgetId.recentLookups => const _RecentSectionWrapper(),
+    HomeWidgetId.quickQuiz => const QuickQuizWidget(),
+    HomeWidgetId.mostRevisited => const MostRevisitedWidget(),
+    HomeWidgetId.shelvesGrid => const _ShelvesGridSection(),
+    HomeWidgetId.myShelf => const _MyShelfSection(),
+    HomeWidgetId.phraseOfDay => const PhraseOfTheDayWidget(),
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final int shelfCount = ref.watch(collectionsProvider.select((List<Collection> l) => l.length));
-    Widget seeAll(String label) => SectionHeaderAction(label: label, onTap: () => context.push(Routes.collections));
+    final List<HomeWidgetConfig> widgets = ref.watch(homeWidgetsProvider);
 
     return Scaffold(
       body: HeaderPage(
@@ -99,14 +112,19 @@ class HomeScreen extends ConsumerWidget {
                       AppMenuEntry<String>(value: 'collections', label: 'All shelves', icon: Icons.grid_view_rounded),
                       AppMenuEntry<String>(value: 'stats', label: 'Stats', icon: Icons.bar_chart_rounded),
                       AppMenuEntry<String>(value: 'wotd', label: 'Configure word of the day', icon: Icons.wb_sunny_outlined),
+                      AppMenuEntry<String>(value: 'edit_widgets', label: 'Edit widgets', icon: Icons.tune_rounded),
                     ],
                   );
                   if (!context.mounted || a == null) return;
+                  if (a == 'collections') {
+                    context.go(Routes.collections);
+                    return;
+                  }
                   unawaited(
                     context.push<void>(
                       switch (a) {
-                        'collections' => Routes.collections,
                         'stats' => Routes.stats,
+                        'edit_widgets' => Routes.editHomeWidgets,
                         _ => Routes.wotdShelves,
                       },
                     ),
@@ -120,17 +138,15 @@ class HomeScreen extends ConsumerWidget {
           padding: EdgeInsets.only(bottom: Space.bottomSafe + MullNavPill.liftOf(context)),
           children: <Widget>[
             HeaderPage.gap(),
-            const _WotdSection(),
-            const _ContinueSection(),
-            const SizedBox(height: Space.section),
-            const SectionHeader(label: 'Recently searched'),
-            const _RecentSection(),
-            const SizedBox(height: Space.section),
-            SectionHeader(label: 'Shelves', trailing: seeAll('See all $shelfCount')),
-            const _ShelfGrid(),
-            const SizedBox(height: Space.section),
-            SectionHeader(label: 'My Shelf', trailing: seeAll('See all')),
-            const _YourShelves(),
+            for (final HomeWidgetConfig cfg in widgets)
+              if (cfg.enabled)
+                RepaintBoundary(
+                  key: ValueKey<HomeWidgetId>(cfg.id),
+                  child: _widgetFor(cfg.id),
+                ),
+            EditWidgetsButton(
+              onPressed: () => unawaited(context.push(Routes.editHomeWidgets)),
+            ),
           ],
         ),
       ),
@@ -151,10 +167,13 @@ class _WotdSection extends ConsumerWidget {
     if (!wotd.isLoading && wotd.hasValue && word == null) {
       return const SizedBox.shrink();
     }
-    return _WordOfTheDay(
-      word: word,
-      loading: word == null || wotd.isLoading,
-      example: word == null ? null : ref.watch(_wotdExampleProvider(word.wordKey)).value,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.xl),
+      child: _WordOfTheDay(
+        word: word,
+        loading: word == null || wotd.isLoading,
+        example: word == null ? null : ref.watch(_wotdExampleProvider(word.wordKey)).value,
+      ),
     );
   }
 }
@@ -169,18 +188,83 @@ class _ContinueSection extends ConsumerWidget {
         ? null
         : ref.watch(collectionBySlugProvider.select((Map<String, Collection> m) => m[slug]));
     if (cont == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const SizedBox(height: Space.section),
-        const SectionHeader(label: 'Continue'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.screen),
-          child: _Continue(collection: cont, progress: ref.watch(progressOfProvider(cont.slug))),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const SectionHeader(label: 'Continue'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.screen),
+            child: _Continue(collection: cont, progress: ref.watch(progressOfProvider(cont.slug))),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _RecentSectionWrapper extends StatelessWidget {
+  const _RecentSectionWrapper();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(bottom: Space.xl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SectionHeader(label: 'Recently searched'),
+        _RecentSection(),
+      ],
+    ),
+  );
+}
+
+class _ShelvesGridSection extends ConsumerWidget {
+  const _ShelvesGridSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final int shelfCount = ref.watch(collectionsProvider.select((List<Collection> l) => l.length));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SectionHeader(
+            label: 'Shelves',
+            trailing: SectionHeaderAction(
+              label: 'See all $shelfCount',
+              onTap: () => context.go(Routes.collections),
+            ),
+          ),
+          const _ShelfGrid(),
+        ],
+      ),
+    );
+  }
+}
+
+class _MyShelfSection extends StatelessWidget {
+  const _MyShelfSection();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.xl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SectionHeader(
+          label: 'My Shelf',
+          trailing: SectionHeaderAction(
+            label: 'See all',
+            onTap: () => context.go(Routes.collections),
+          ),
+        ),
+        const _YourShelves(),
+      ],
+    ),
+  );
 }
 
 class _RecentSection extends ConsumerWidget {

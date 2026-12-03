@@ -68,24 +68,27 @@ class MullStats {
 /// re-runs on every seen change, so it lives only while the screen does.
 final FutureProvider<MullStats> statsProvider = FutureProvider.autoDispose<MullStats>((Ref ref) async {
   final UserRepository user = ref.watch(userRepositoryProvider);
-  // Recomputed whenever seen state changes.
-  ref.watch(seenMapProvider);
-  final int wordsSeen = (await user.allSeen()).length;
-  final int bookmarked = (await user.bookmarkedKeys()).length;
+  final AsyncValue<Map<String, SeenWord>> seenAsync = ref.watch(seenMapProvider);
+  final Map<String, SeenWord> seenMap =
+      seenAsync.value ?? await ref.watch(seenMapProvider.future);
+  final Set<String>? bookmarks = ref.watch(bookmarksProvider).value;
+
+  final int wordsSeen = seenMap.length;
+  final int bookmarked = bookmarks?.length ?? await user.bookmarkCount();
   final int notes = await user.noteCount();
-  final List<SeenEvent> events = await user.allSeenEvents();
+  final List<DateTime> eventTimes = await user.allSeenEventTimestamps();
 
   final DateTime now = DateTime.now();
   final DateTime today = DateTime(now.year, now.month, now.day);
   final List<int> perDay = List<int>.filled(30, 0);
   final List<List<int>> heat = List<List<int>>.generate(7, (_) => List<int>.filled(12, 0));
   final Set<DateTime> days = <DateTime>{};
-  for (final SeenEvent e in events) {
-    final DateTime d = DateTime(e.at.year, e.at.month, e.at.day);
+  for (final DateTime at in eventTimes) {
+    final DateTime d = DateTime(at.year, at.month, at.day);
     days.add(d);
     final int ago = today.difference(d).inDays;
     if (ago >= 0 && ago < 30) perDay[29 - ago]++;
-    heat[e.at.weekday - 1][e.at.hour ~/ 2]++;
+    heat[at.weekday - 1][at.hour ~/ 2]++;
   }
   // Longest run of consecutive days with at least one word seen.
   final List<DateTime> sorted = days.toList()..sort();
@@ -98,13 +101,22 @@ final FutureProvider<MullStats> statsProvider = FutureProvider.autoDispose<MullS
     prev = d;
   }
   final int daysIn = sorted.isEmpty ? 0 : today.difference(sorted.first).inDays + 1;
+
+  final List<SeenWord> revisited = <SeenWord>[
+    for (final SeenWord w in seenMap.values)
+      if (w.seenCount > 1) w,
+  ]..sort((SeenWord a, SeenWord b) {
+      final int byCount = b.seenCount.compareTo(a.seenCount);
+      return byCount != 0 ? byCount : b.lastSeenAt.compareTo(a.lastSeenAt);
+    });
+
   return MullStats(
     wordsSeen: wordsSeen,
     bookmarked: bookmarked,
     notes: notes,
     perDay: perDay,
     heatmap: heat,
-    mostRevisited: await user.mostRevisited(),
+    mostRevisited: revisited.take(8).toList(growable: false),
     longestRun: longest,
     daysIn: daysIn,
   );

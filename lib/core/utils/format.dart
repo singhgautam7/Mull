@@ -36,3 +36,42 @@ String bandLabel(String band) => switch (band) {
   'well_read' => 'UNCOMMON',
   _ => 'RARE',
 };
+
+const List<String> _months = <String>[
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// Relative backup age for Data and Settings: `today`, `yesterday`, `3 days ago`,
+/// or a short date for older backups.
+String backupAgo(DateTime at, {DateTime? now}) {
+  final DateTime localAt = at.toLocal();
+  final DateTime localNow = (now ?? DateTime.now()).toLocal();
+  final DateTime dAt = DateTime(localAt.year, localAt.month, localAt.day);
+  final DateTime dNow = DateTime(localNow.year, localNow.month, localNow.day);
+  final int days = dNow.difference(dAt).inDays;
+  if (days <= 0) return 'today';
+  if (days == 1) return 'yesterday';
+  if (days < 30) return '$days days ago';
+  final String shortDate = '${localAt.day} ${_months[localAt.month - 1]}';
+  return localAt.year == localNow.year ? shortDate : '$shortDate ${localAt.year}';
+}
+
+/// Day header for History: `Today`, `Yesterday`, or `2 Dec` / `2 Dec 2025`.
+String dayGroupLabel(DateTime at, {DateTime? now}) {
+  final DateTime localAt = at.toLocal();
+  final DateTime localNow = (now ?? DateTime.now()).toLocal();
+  final DateTime dAt = DateTime(localAt.year, localAt.month, localAt.day);
+  final DateTime dNow = DateTime(localNow.year, localNow.month, localNow.day);
+  final int days = dNow.difference(dAt).inDays;
+  if (days == 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  final String shortDate = '${localAt.day} ${_months[localAt.month - 1]}';
+  return localAt.year == localNow.year ? shortDate : '$shortDate ${localAt.year}';
+}
+
+/// Short local date + 24h time for History timestamps (`01:42`).
+String timeOfDayClock(DateTime at) {
+  final DateTime local = at.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+}

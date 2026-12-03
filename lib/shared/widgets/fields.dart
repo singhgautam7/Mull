@@ -78,6 +78,7 @@ class SearchField extends StatelessWidget {
     this.focusNode,
     this.autofocus = false,
     this.leading,
+    this.trailing,
     this.bare = false,
     super.key,
   });
@@ -90,6 +91,9 @@ class SearchField extends StatelessWidget {
 
   /// Replaces the search glyph (Kuber puts its back button here).
   final Widget? leading;
+
+  /// Optional action on the right (Search tab places voice search here).
+  final Widget? trailing;
 
   /// No pill of its own: a [HeaderSearchBar] draws it.
   final bool bare;
@@ -142,7 +146,9 @@ class SearchField extends StatelessWidget {
               duration: Motion.of(context, Motion.fxFast),
               transitionBuilder: (Widget child, Animation<double> a) => ScaleTransition(scale: a, child: child),
               child: v.text.isEmpty
-                  ? const SizedBox(width: Space.sm, key: ValueKey<String>('none'))
+                  ? (trailing != null
+                      ? const SizedBox.shrink(key: ValueKey<String>('none'))
+                      : const SizedBox(width: Space.sm, key: ValueKey<String>('none')))
                   : AppIconButton(
                       key: const ValueKey<String>('clear'),
                       icon: Icons.close_rounded,
@@ -155,6 +161,7 @@ class SearchField extends StatelessWidget {
                     ),
             ),
           ),
+          ?trailing,
         ],
       ),
     );

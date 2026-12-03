@@ -79,6 +79,9 @@ class DataTransferRepository {
     final List<CollectionStat> stats = await _db
         .select(_db.collectionStats)
         .get();
+    final List<WordHistoryEntry> history = await _db
+        .select(_db.wordHistory)
+        .get();
 
     final Map<int, String> collectionSlugs = <int, String>{
       for (final UserCollection c in collections) c.id: c.slug,
@@ -198,6 +201,13 @@ class DataTransferRepository {
             'last_opened_at': stat.lastOpenedAt?.toIso8601String(),
           },
       ],
+      'word_history': <Object?>[
+        for (final WordHistoryEntry item in history)
+          <String, Object?>{
+            'word_key': item.wordKey,
+            'opened_at': item.openedAt.toIso8601String(),
+          },
+      ],
       'settings': _exportSettings(),
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
@@ -245,6 +255,7 @@ class DataTransferRepository {
       await _importContexts(preview.data);
       await _importQuizHistory(preview.data, importedSlugs);
       await _importCollectionStats(preview.data, importedSlugs);
+      await _importWordHistory(preview.data);
       await _importMixes(preview.data, importedSlugs);
     });
     await _importSettings(preview.data['settings']);
@@ -259,7 +270,10 @@ class DataTransferRepository {
           key.startsWith('search.') ||
           key.startsWith('dictionary.') ||
           key.startsWith('linger.') ||
-          key.startsWith('wotd.'),
+          key.startsWith('wotd.') ||
+          key.startsWith('motion.') ||
+          key.startsWith('header.') ||
+          key.startsWith('home.'),
     ))
       key: _prefs.get(key),
   };
@@ -278,6 +292,7 @@ class DataTransferRepository {
       _db.notes,
       _db.seen,
       _db.seenEvents,
+      _db.wordHistory,
       _db.recentLookups,
       _db.recentSearches,
       _db.appState,
@@ -537,6 +552,25 @@ class DataTransferRepository {
                 _latest(existing?.lastOpenedAt, _date(row['last_opened_at'])),
               ),
             ),
+          );
+    }
+  }
+
+  Future<void> _importWordHistory(Map<String, Object?> data) async {
+    final Set<String> seen = <String>{
+      for (final WordHistoryEntry row in await _db.select(_db.wordHistory).get())
+        '${row.wordKey}|${row.openedAt.millisecondsSinceEpoch}',
+    };
+    for (final Object? raw in _list(data['word_history'])) {
+      final Map<String, Object?> row = _map(raw);
+      final String wordKey = row['word_key'] as String? ?? '';
+      final DateTime? openedAt = _date(row['opened_at']);
+      if (wordKey.isEmpty || openedAt == null) continue;
+      if (!seen.add('$wordKey|${openedAt.millisecondsSinceEpoch}')) continue;
+      await _db
+          .into(_db.wordHistory)
+          .insert(
+            WordHistoryCompanion.insert(wordKey: wordKey, openedAt: openedAt),
           );
     }
   }

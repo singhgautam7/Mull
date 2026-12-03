@@ -62,14 +62,16 @@ void main() {
       await tester.pump();
 
       final Finder rows = find.byType(MoreEntryRow);
-      expect(rows, findsNWidgets(4));
+      expect(rows, findsNWidgets(6));
       expect(find.byType(MoreStatsCard), findsOneWidget);
       expect(
         tester.getTopLeft(find.byType(MoreStatsCard)).dy,
         lessThan(tester.getTopLeft(find.text('TOOLS')).dy),
         reason: 'Stats card sits first at the top of More',
       );
-      expect(tester.getTopLeft(find.text('Notes')).dy, lessThan(tester.getTopLeft(find.text('Stats').last).dy), reason: 'Notes sits above Stats');
+      expect(tester.getTopLeft(find.text('Notes')).dy, lessThan(tester.getTopLeft(find.text('History')).dy), reason: 'Notes sits above History');
+      expect(tester.getTopLeft(find.text('History')).dy, lessThan(tester.getTopLeft(find.text('Quiz history')).dy), reason: 'History sits above Quiz history');
+      expect(tester.getTopLeft(find.text('Quiz history')).dy, lessThan(tester.getTopLeft(find.text('Stats').last).dy), reason: 'Quiz history sits above Stats');
       expect(find.text('TOOLS'), findsOneWidget);
       expect(find.text('MANAGE'), findsNothing);
       expect(find.text('ABOUT'), findsOneWidget);

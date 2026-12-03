@@ -287,6 +287,25 @@ class UserRepository {
   /// Newest first.
   Future<List<String>> bookmarkedKeys() => collectionWordKeys(bookmarksSlug);
 
+  Future<int> bookmarkCount() async {
+    final Expression<int> n = _db.userCollectionWords.wordKey.count();
+    final TypedResult r =
+        await (_db.selectOnly(_db.userCollectionWords).join(
+                <Join<HasResultSet, dynamic>>[
+                  innerJoin(
+                    _db.userCollections,
+                    _db.userCollections.id.equalsExp(
+                      _db.userCollectionWords.collectionId,
+                    ),
+                  ),
+                ],
+              )
+              ..addColumns(<Expression<Object>>[n])
+              ..where(_db.userCollections.slug.equals(bookmarksSlug)))
+            .getSingle();
+    return r.read(n) ?? 0;
+  }
+
   Stream<Set<String>> watchBookmarkedKeys() =>
       (_wordsJoin()..where(_db.userCollections.slug.equals(bookmarksSlug)))
           .watch()
@@ -359,24 +378,33 @@ class UserRepository {
   /// Written on card exit after the dwell threshold, never on entry.
   Future<void> markSeen(String wordKey, {DateTime? now}) async {
     final DateTime at = now ?? DateTime.now();
-    await _db.transaction(() async {
-      final SeenWord? row = await (_db.select(
-        _db.seen,
-      )..where((Seen s) => s.wordKey.equals(wordKey))).getSingleOrNull();
-      await _db
-          .into(_db.seen)
-          .insertOnConflictUpdate(
-            SeenCompanion.insert(
-              wordKey: wordKey,
-              seenCount: Value<int>((row?.seenCount ?? 0) + 1),
-              firstSeenAt: row?.firstSeenAt ?? at,
-              lastSeenAt: at,
+    try {
+      await _db.transaction(() => _upsertSeenAndEvent(wordKey, at));
+    } on StateError {
+      // Database may be closing during widget test teardown.
+    }
+  }
+
+  Future<void> _upsertSeenAndEvent(String wordKey, DateTime at) async {
+    await _db
+        .into(_db.seen)
+        .insert(
+          SeenCompanion.insert(
+            wordKey: wordKey,
+            seenCount: const Value<int>(1),
+            firstSeenAt: at,
+            lastSeenAt: at,
+          ),
+          onConflict: DoUpdate<$SeenTable, SeenWord>(
+            ($SeenTable s) => SeenCompanion.custom(
+              seenCount: s.seenCount + const Constant<int>(1),
+              lastSeenAt: Variable<DateTime>(at),
             ),
-          );
-      await _db
-          .into(_db.seenEvents)
-          .insert(SeenEventsCompanion.insert(wordKey: wordKey, at: at));
-    });
+          ),
+        );
+    await _db
+        .into(_db.seenEvents)
+        .insert(SeenEventsCompanion.insert(wordKey: wordKey, at: at));
   }
 
   /// Seen state for every word in [keys]; a key with no row is unseen.
@@ -426,6 +454,20 @@ class UserRepository {
           ]))
           .get();
 
+  /// Ascending timestamps across `seen_events`, reading only the indexed `at`
+  /// column for lightweight stats aggregation.
+  Future<List<DateTime>> allSeenEventTimestamps() async {
+    final List<TypedResult> rows =
+        await (_db.selectOnly(_db.seenEvents)
+              ..addColumns(<Expression<Object>>[_db.seenEvents.at])
+              ..orderBy(<OrderingTerm>[OrderingTerm.asc(_db.seenEvents.at)]))
+            .get();
+    return <DateTime>[
+      for (final TypedResult r in rows)
+        if (r.read(_db.seenEvents.at) case final DateTime at) at,
+    ];
+  }
+
   Future<List<SeenWord>> mostRevisited({int limit = 8}) =>
       (_db.select(_db.seen)
             ..where((Seen s) => s.seenCount.isBiggerThanValue(1))
@@ -436,10 +478,10 @@ class UserRepository {
             ..limit(limit))
           .get();
 
-  Future<void> clearSeen() async {
+  Future<void> clearSeen() => _db.transaction(() async {
     await _db.delete(_db.seen).go();
     await _db.delete(_db.seenEvents).go();
-  }
+  });
 
   // ---------------------------------------------------------------- contexts
 
@@ -502,19 +544,21 @@ class UserRepository {
 
   // ---------------------------------------------------------------- quiz
 
-  Future<void> recordCollectionOpened(String slug, {DateTime? now}) async {
+  Future<void> recordCollectionOpened(String slug, {DateTime? now}) {
     final DateTime at = now ?? DateTime.now();
-    final CollectionStat? old =
-        await (_db.select(_db.collectionStats)
-              ..where((CollectionStats s) => s.collectionSlug.equals(slug)))
-            .getSingleOrNull();
-    await _db
+    return _db
         .into(_db.collectionStats)
-        .insertOnConflictUpdate(
+        .insert(
           CollectionStatsCompanion.insert(
             collectionSlug: slug,
-            timesOpened: Value<int>((old?.timesOpened ?? 0) + 1),
+            timesOpened: const Value<int>(1),
             lastOpenedAt: Value<DateTime>(at),
+          ),
+          onConflict: DoUpdate<$CollectionStatsTable, CollectionStat>(
+            ($CollectionStatsTable s) => CollectionStatsCompanion.custom(
+              timesOpened: s.timesOpened + const Constant<int>(1),
+              lastOpenedAt: Variable<DateTime>(at),
+            ),
           ),
         );
   }
@@ -576,6 +620,67 @@ class UserRepository {
             .getSingle();
     return r.read(n) ?? 0;
   }
+
+  /// Watches row count + max id so UI refreshes incrementally on new quizzes,
+  /// imports, or clears without streaming the full table.
+  Stream<int> watchQuizHistoryRevision() {
+    final Expression<int> n = _db.quizSessions.id.count();
+    final Expression<int> maxId = _db.quizSessions.id.max();
+    return (_db.selectOnly(_db.quizSessions)..addColumns(<Expression<Object>>[n, maxId]))
+        .watchSingle()
+        .map((TypedResult r) => Object.hash(r.read(n) ?? 0, r.read(maxId) ?? 0));
+  }
+
+  Future<({
+    int totalCount,
+    int completedCount,
+    int totalQuestions,
+    int totalCorrect,
+  })> quizHistorySummary() async {
+    final QueryRow row = await _db.customSelect('''
+      SELECT
+        count(*) AS total_n,
+        coalesce(sum(CASE WHEN was_abandoned = 0 THEN 1 ELSE 0 END), 0) AS done_n,
+        coalesce(sum(CASE WHEN was_abandoned = 0 THEN question_count ELSE 0 END), 0) AS q_sum,
+        coalesce(sum(CASE WHEN was_abandoned = 0 THEN correct_count ELSE 0 END), 0) AS c_sum
+      FROM quiz_sessions
+    ''').getSingle();
+    return (
+      totalCount: row.read<int>('total_n'),
+      completedCount: row.read<int>('done_n'),
+      totalQuestions: row.read<int>('q_sum'),
+      totalCorrect: row.read<int>('c_sum'),
+    );
+  }
+
+  Future<List<QuizSession>> quizSessionsPage({
+    int limit = 30,
+    int offset = 0,
+  }) =>
+      (_db.select(_db.quizSessions)
+            ..orderBy(<OrderingTerm Function(QuizSessions)>[
+              (QuizSessions s) => OrderingTerm.desc(s.startedAt),
+              (QuizSessions s) => OrderingTerm.desc(s.id),
+            ])
+            ..limit(limit, offset: offset))
+          .get();
+
+  Future<List<QuizAnswer>> quizAnswersForSession(int sessionId) =>
+      (_db.select(_db.quizAnswers)
+            ..where((QuizAnswers a) => a.sessionId.equals(sessionId))
+            ..orderBy(<OrderingTerm Function(QuizAnswers)>[
+              (QuizAnswers a) => OrderingTerm.asc(a.id),
+            ]))
+          .get();
+
+  Future<void> deleteQuizSession(int sessionId) =>
+      (_db.delete(_db.quizSessions)..where((QuizSessions s) => s.id.equals(sessionId)))
+          .go();
+
+  Future<void> clearQuizHistory() => _db.transaction(() async {
+    await _db.delete(_db.quizAnswers).go();
+    await _db.delete(_db.quizSessions).go();
+  });
 
   /// Words missed in a quiz, most recently missed first, dropping any word
   /// answered correctly twice since it was last missed.
@@ -710,6 +815,146 @@ class UserRepository {
         ),
       );
 
+  static const Duration _kDuplicateOpenWindow = Duration(seconds: 5);
+
+  /// Records an explicit word or phrase open across `word_history`, `seen` /
+  /// `seen_events`, and optionally `recent_lookups` inside one transaction.
+  ///
+  /// Consecutive duplicate opens of the same [wordKey] within 5 seconds skip
+  /// history and seen writes so rapid double-taps neither clutter History
+  /// nor inflate revisit stats.
+  Future<void> recordWordOpen(
+    String wordKey, {
+    bool recordHistory = true,
+    bool recordSeen = true,
+    bool recordLookup = false,
+    DateTime? now,
+  }) async {
+    if (!recordHistory && !recordSeen && !recordLookup) return;
+    final DateTime at = now ?? DateTime.now();
+    try {
+      await _db.transaction(() async {
+        if (recordLookup) {
+          await _db
+              .into(_db.recentLookups)
+              .insertOnConflictUpdate(
+                RecentLookupsCompanion.insert(wordKey: wordKey, at: at),
+              );
+        }
+        if (!recordHistory && !recordSeen) return;
+
+        bool duplicateTap = false;
+        if (recordHistory) {
+          final WordHistoryEntry? latest =
+              await (_db.select(_db.wordHistory)
+                    ..orderBy(<OrderingTerm Function(WordHistory)>[
+                      (WordHistory h) => OrderingTerm.desc(h.openedAt),
+                      (WordHistory h) => OrderingTerm.desc(h.id),
+                    ])
+                    ..limit(1))
+                  .getSingleOrNull();
+          duplicateTap =
+              latest != null &&
+              latest.wordKey == wordKey &&
+              at.difference(latest.openedAt).abs() < _kDuplicateOpenWindow;
+        } else if (recordSeen) {
+          final SeenWord? existing =
+              await (_db.select(_db.seen)
+                    ..where((Seen s) => s.wordKey.equals(wordKey)))
+                  .getSingleOrNull();
+          duplicateTap =
+              existing != null &&
+              at.difference(existing.lastSeenAt).abs() < _kDuplicateOpenWindow;
+        }
+        if (duplicateTap) return;
+
+        if (recordHistory) {
+          await _db
+              .into(_db.wordHistory)
+              .insert(
+                WordHistoryCompanion.insert(wordKey: wordKey, openedAt: at),
+              );
+        }
+        if (recordSeen) {
+          await _upsertSeenAndEvent(wordKey, at);
+        }
+      });
+    } on StateError {
+      // Database may be closing during widget test teardown.
+    }
+  }
+
+  /// Records an explicit word or phrase open in chronological history. Skips
+  /// back-to-back duplicate taps on the exact same key within 5 seconds.
+  Future<void> recordWordHistory(String wordKey, {DateTime? now}) =>
+      recordWordOpen(
+        wordKey,
+        recordHistory: true,
+        recordSeen: false,
+        recordLookup: false,
+        now: now,
+      );
+
+  Stream<int> watchWordHistoryRevision() {
+    final Expression<int> n = _db.wordHistory.id.count();
+    final Expression<int> maxId = _db.wordHistory.id.max();
+    return (_db.selectOnly(_db.wordHistory)..addColumns(<Expression<Object>>[n, maxId]))
+        .watchSingle()
+        .map((TypedResult r) => Object.hash(r.read(n) ?? 0, r.read(maxId) ?? 0));
+  }
+
+  Future<int> wordHistoryCount({String query = ''}) async {
+    final String q = query.trim().toLowerCase();
+    final Expression<int> n = _db.wordHistory.id.count();
+    final JoinedSelectStatement<HasResultSet, dynamic> stmt =
+        _db.selectOnly(_db.wordHistory)..addColumns(<Expression<Object>>[n]);
+    if (q.isNotEmpty) {
+      stmt.where(_db.wordHistory.wordKey.lower().contains(q));
+    }
+    final TypedResult r = await stmt.getSingle();
+    return r.read(n) ?? 0;
+  }
+
+  Future<List<WordHistoryEntry>> wordHistoryPage({
+    int limit = 40,
+    int offset = 0,
+    String query = '',
+  }) {
+    final String q = query.trim().toLowerCase();
+    final SimpleSelectStatement<$WordHistoryTable, WordHistoryEntry> sel =
+        _db.select(_db.wordHistory)
+          ..orderBy(<OrderingTerm Function(WordHistory)>[
+            (WordHistory h) => OrderingTerm.desc(h.openedAt),
+            (WordHistory h) => OrderingTerm.desc(h.id),
+          ])
+          ..limit(limit, offset: offset);
+    if (q.isNotEmpty) {
+      sel.where((WordHistory h) => h.wordKey.lower().contains(q));
+    }
+    return sel.get();
+  }
+
+  Stream<List<WordHistoryEntry>> watchWordHistory({int limit = 250}) =>
+      (_db.select(_db.wordHistory)
+            ..orderBy(<OrderingTerm Function(WordHistory)>[
+              (WordHistory h) => OrderingTerm.desc(h.openedAt),
+              (WordHistory h) => OrderingTerm.desc(h.id),
+            ])
+            ..limit(limit))
+          .watch();
+
+  Future<void> deleteWordHistoryEntry(int id) =>
+      (_db.delete(_db.wordHistory)..where((WordHistory h) => h.id.equals(id))).go();
+
+  Future<void> insertWordHistoryEntry({
+    required String wordKey,
+    required DateTime openedAt,
+  }) => _db
+      .into(_db.wordHistory)
+      .insert(WordHistoryCompanion.insert(wordKey: wordKey, openedAt: openedAt));
+
+  Future<void> clearWordHistory() => _db.delete(_db.wordHistory).go();
+
   Stream<List<String>> watchRecentLookups({int limit = 12}) =>
       (_db.select(_db.recentLookups)
             ..orderBy(<OrderingTerm Function(RecentLookups)>[
@@ -733,7 +978,8 @@ class UserRepository {
           "SELECT DISTINCT word_key FROM user_collection_words WHERE word_key LIKE '%|idiom|1' "
           "UNION SELECT DISTINCT word_key FROM notes WHERE word_key LIKE '%|idiom|1' "
           "UNION SELECT DISTINCT word_key FROM seen WHERE word_key LIKE '%|idiom|1' "
-          "UNION SELECT DISTINCT word_key FROM recent_lookups WHERE word_key LIKE '%|idiom|1'",
+          "UNION SELECT DISTINCT word_key FROM recent_lookups WHERE word_key LIKE '%|idiom|1' "
+          "UNION SELECT DISTINCT word_key FROM word_history WHERE word_key LIKE '%|idiom|1'",
         )
         .get();
 
@@ -773,6 +1019,14 @@ class UserRepository {
             Variable<String>(oldKey),
           ],
           updates: <TableInfo<Table, Object?>>{_db.recentLookups},
+        );
+        await _db.customUpdate(
+          'UPDATE word_history SET word_key = ? WHERE word_key = ?',
+          variables: <Variable<Object>>[
+            Variable<String>(newKey),
+            Variable<String>(oldKey),
+          ],
+          updates: <TableInfo<Table, Object?>>{_db.wordHistory},
         );
         await _db.customUpdate(
           'UPDATE seen_events SET word_key = ? WHERE word_key = ?',

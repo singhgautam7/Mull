@@ -148,6 +148,9 @@ class AppButton extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: disabled ? null : onPressed,
+                splashFactory: InkSparkle.splashFactory,
+                splashColor: fg.withValues(alpha: 0.18),
+                highlightColor: fg.withValues(alpha: 0.08),
                 child: Padding(padding: pad, child: child),
               ),
             ),

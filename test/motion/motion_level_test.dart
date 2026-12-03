@@ -9,8 +9,9 @@ import 'package:mull/core/theme/tokens.dart';
 import 'package:mull/features/settings/settings_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// There is no Motion setting: the level follows the phone, its Remove
-/// animations always wins, and the device check runs once and is cached.
+/// Motion preference: Auto follows the phone (Expressive on normal RAM, Subtle
+/// on low-RAM), explicit Expressive/Subtle/Off override it, and OS "Remove
+/// animations" always wins.
 void main() {
   group('resolveMotionLevel', () {
     test('Expressive on a normal phone and before the check, Subtle on a low-RAM one', () {
@@ -19,9 +20,17 @@ void main() {
       expect(resolveMotionLevel(DeviceClass.low), MotionLevel.subtle);
     });
 
+    test('explicit preference overrides device class when systemOff is false', () {
+      expect(resolveMotionLevel(DeviceClass.low, pref: MotionPreference.expressive), MotionLevel.expressive);
+      expect(resolveMotionLevel(DeviceClass.normal, pref: MotionPreference.subtle), MotionLevel.subtle);
+      expect(resolveMotionLevel(DeviceClass.normal, pref: MotionPreference.off), MotionLevel.off);
+    });
+
     test('Remove animations is always Off', () {
       for (final DeviceClass d in DeviceClass.values) {
-        expect(resolveMotionLevel(d, systemOff: true), MotionLevel.off);
+        for (final MotionPreference p in MotionPreference.values) {
+          expect(resolveMotionLevel(d, pref: p, systemOff: true), MotionLevel.off);
+        }
       }
     });
   });
@@ -90,8 +99,13 @@ void main() {
     expect(await levelUnder(tester, <String, Object>{AppSettings.kDeviceClass: 'low'}), MotionLevel.subtle);
   });
 
-  testWidgets('a level stored by the old Motion setting is ignored', (WidgetTester tester) async {
-    expect(await levelUnder(tester, <String, Object>{'motion.preference': 'off'}), MotionLevel.expressive);
+  testWidgets('explicit motion.preference values resolve cleanly', (WidgetTester tester) async {
+    expect(await levelUnder(tester, <String, Object>{'motion.preference': 'off'}), MotionLevel.off);
+    expect(await levelUnder(tester, <String, Object>{'motion.preference': 'subtle'}), MotionLevel.subtle);
+    expect(
+      await levelUnder(tester, <String, Object>{'motion.preference': 'expressive', AppSettings.kDeviceClass: 'low'}),
+      MotionLevel.expressive,
+    );
   });
 
   group('MullHaptics', () {

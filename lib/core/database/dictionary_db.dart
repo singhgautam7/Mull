@@ -184,6 +184,14 @@ class Phrase {
     freqRank: r['freq_rank'] as int,
     inLearningSet: (r['in_learning_set'] as int) == 1,
   );
+
+  Idiom toIdiom() => Idiom(
+    idiomKey: phraseKey,
+    phrase: phrase,
+    meaning: meaning,
+    example: example,
+    register: register,
+  );
 }
 
 @immutable
@@ -374,6 +382,22 @@ class DictionaryDb {
         .select('SELECT $_cols FROM words WHERE word_key IN ($marks)', list)
         .map(DictionaryWord._from)
         .toList();
+  }
+
+  /// Like [byKeys], but preserves [keys] order and supports >250 keys safely.
+  List<DictionaryWord> byKeysInOrder(List<String> keys) {
+    if (keys.isEmpty) return const <DictionaryWord>[];
+    final Map<String, DictionaryWord> byKeyMap = <String, DictionaryWord>{};
+    for (int i = 0; i < keys.length; i += 250) {
+      final List<String> chunk = keys.sublist(i, min(i + 250, keys.length));
+      for (final DictionaryWord w in byKeys(chunk)) {
+        byKeyMap[w.wordKey] = w;
+      }
+    }
+    return <DictionaryWord>[
+      for (final String k in keys)
+        if (byKeyMap[k] case final DictionaryWord w) w,
+    ];
   }
 
   /// Whether any of [keys] is a word, without reading the rows.
@@ -940,6 +964,49 @@ class DictionaryDb {
       extraWordKeys: extraWordKeys,
     );
     return wordOfTheDayFromPool(pool, date);
+  }
+
+  List<String>? _phraseOfDayPool;
+
+  /// One phrase or idiom a day, deterministic per calendar day and cycling
+  /// through the clean learning-set pool before repeating.
+  Phrase? phraseOfTheDay(DateTime date) {
+    final List<String> pool = _phraseOfDayPool ??= _loadPhraseOfDayPool();
+    if (pool.isEmpty) return null;
+    final int day = date.difference(DateTime(2026)).inDays;
+    int stride = pool.length <= 2 ? 1 : 7919;
+    while (stride > 1 && stride.gcd(pool.length) != 1) {
+      stride--;
+    }
+    final int index = ((day * stride) % pool.length + pool.length) % pool.length;
+    return phraseByKey(pool[index]);
+  }
+
+  List<String> _loadPhraseOfDayPool() {
+    ResultSet rs = _db.select(
+      'SELECT phrase_key, phrase_norm, meaning, usage_note '
+      'FROM phrases WHERE in_learning_set = 1 ORDER BY freq_rank, phrase_key',
+    );
+    if (rs.isEmpty) {
+      rs = _db.select(
+        'SELECT phrase_key, phrase_norm, meaning, usage_note '
+        'FROM phrases ORDER BY freq_rank, phrase_key',
+      );
+    }
+    final List<String> clean = <String>[];
+    final List<String> fallback = <String>[];
+    for (final Row r in rs) {
+      final String pk = r['phrase_key'] as String;
+      fallback.add(pk);
+      if (isAppropriateForWotd(
+        headwordNorm: r['phrase_norm'] as String,
+        definitionShort: r['meaning'] as String,
+        definitionFull: (r['usage_note'] as String?) ?? '',
+      )) {
+        clean.add(pk);
+      }
+    }
+    return clean.isNotEmpty ? clean : fallback;
   }
 
   /// The wider learning set used only when a shelf cannot supply three fair

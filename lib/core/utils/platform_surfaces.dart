@@ -243,13 +243,13 @@ class PlatformSurfaces {
         .read(dictProvider)
         .resolveSelection(text, phrases: fromDefinition, lemma: fromDefinition);
     if (hit.word case final DictionaryWord w) {
-      await ref.read(userRepositoryProvider).recordLookup(w.wordKey);
       if (context.mounted) {
         await showWordSheet(
           context,
           wordKey: w.wordKey,
           fromOutside: fromOutside,
           sourceHint: sourceHint,
+          recordLookup: true,
         );
       }
       return true;
@@ -275,8 +275,9 @@ class PlatformSurfaces {
 
     final String? wordKey = data['wordKey'] as String?;
     if (wordKey != null && dict.byKey(wordKey) != null) {
-      await user.recordLookup(wordKey);
-      if (context.mounted) await showWordSheet(context, wordKey: wordKey);
+      if (context.mounted) {
+        await showWordSheet(context, wordKey: wordKey, recordLookup: true);
+      }
       return;
     }
 
@@ -347,7 +348,6 @@ class PlatformSurfaces {
 
     if (uncommon.length == 1) {
       final DictionaryWord word = uncommon.single.word!;
-      await user.recordLookup(word.wordKey);
       await user.addContext(
         word.wordKey,
         sentenceAround(text, uncommon.single.rawWord),
@@ -359,6 +359,7 @@ class PlatformSurfaces {
           wordKey: word.wordKey,
           fromOutside: true,
           sourceHint: sourceHint,
+          recordLookup: true,
         );
       }
       return;

@@ -65,7 +65,7 @@ void main() {
     expect(
       all,
       containsAll(<String>[
-        'Theme', 'Floating header', 'Text size', 'Search results', 'Haptics',
+        'Home widgets', 'Theme', 'Floating header', 'Text size', 'Search results', 'Haptics', 'Motion',
         'Show synonyms', 'Spelling', 'Pronunciation speed', 'Word of the day', 'Arrives at',
       ]),
     );

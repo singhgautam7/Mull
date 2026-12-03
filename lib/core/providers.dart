@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/linger/linger_rules.dart';
 import '../features/linger/queue_builder.dart';
 import '../features/settings/settings_controller.dart';
 import 'database/data_transfer_repository.dart';
@@ -440,6 +441,76 @@ final StreamProvider<List<String>> recentLookupsProvider =
     StreamProvider<List<String>>(
       (Ref ref) => ref.watch(userRepositoryProvider).watchRecentLookups(),
     );
+
+/// Immutable ordered list of word keys with structural equality so downstream
+/// Home widgets rebuild only when membership or order changes.
+@immutable
+class WordKeyList {
+  const WordKeyList(this.keys);
+
+  final List<String> keys;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WordKeyList && listEquals(other.keys, keys);
+
+  @override
+  int get hashCode => Object.hashAll(keys);
+}
+
+final Provider<WordKeyList> dueWordKeysProvider = Provider<WordKeyList>((Ref ref) {
+  final Map<String, SeenWord> seen =
+      ref.watch(seenMapProvider).value ?? const <String, SeenWord>{};
+  if (seen.isEmpty) return const WordKeyList(<String>[]);
+  final DateTime now = DateTime.now();
+  final List<SeenWord> due = <SeenWord>[
+    for (final SeenWord s in seen.values)
+      if (isDue(s, now)) s,
+  ]..sort((SeenWord a, SeenWord b) => a.lastSeenAt.compareTo(b.lastSeenAt));
+  return WordKeyList(
+    due.map((SeenWord s) => s.wordKey).toList(growable: false),
+  );
+});
+
+final Provider<int> dueWordsCountProvider = Provider<int>(
+  (Ref ref) => ref.watch(dueWordKeysProvider.select((WordKeyList w) => w.keys.length)),
+);
+
+final Provider<WordKeyList> mostRevisitedWordKeysProvider = Provider<WordKeyList>((Ref ref) {
+  final Map<String, SeenWord> seen =
+      ref.watch(seenMapProvider).value ?? const <String, SeenWord>{};
+  if (seen.isEmpty) return const WordKeyList(<String>[]);
+  final List<SeenWord> revisited = <SeenWord>[
+    for (final SeenWord s in seen.values)
+      if (s.seenCount >= 2) s,
+  ]..sort((SeenWord a, SeenWord b) {
+      final int byCount = b.seenCount.compareTo(a.seenCount);
+      return byCount != 0 ? byCount : b.lastSeenAt.compareTo(a.lastSeenAt);
+    });
+  return WordKeyList(
+    revisited.take(6).map((SeenWord s) => s.wordKey).toList(growable: false),
+  );
+});
+
+List<DictionaryWord> Function(DictionaryDb) wordsByKeysWork(List<String> keys) =>
+    (DictionaryDb db) => db.byKeysInOrder(keys);
+
+final FutureProvider<List<DictionaryWord>> mostRevisitedWordsProvider =
+    FutureProvider<List<DictionaryWord>>((Ref ref) {
+      final WordKeyList keys = ref.watch(mostRevisitedWordKeysProvider);
+      if (keys.keys.isEmpty) return const <DictionaryWord>[];
+      return ref.watch(dictProvider).compute(wordsByKeysWork(keys.keys));
+    });
+
+Phrase? Function(DictionaryDb) phraseOfTheDayWork(DateTime day) =>
+    (DictionaryDb db) => db.phraseOfTheDay(day);
+
+/// Deterministic daily phrase from clean learning-set phrases, read off the UI isolate.
+final FutureProvider<Phrase?> phraseOfTheDayProvider =
+    FutureProvider<Phrase?>((Ref ref) async {
+      final DictionaryDb dict = ref.watch(dictProvider);
+      return dict.compute(phraseOfTheDayWork(DateTime.now()));
+    });
 
 /// Every mix, presets first, resolved. Re-read whenever the mixes table
 /// changes.

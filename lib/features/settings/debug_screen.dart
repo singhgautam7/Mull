@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
+import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/linger_background.dart';
 import '../linger/queue_builder.dart';
 
@@ -162,17 +163,22 @@ class _DebugScreenState extends ConsumerState<DebugScreen> {
                   spacing: Space.sm,
                   runSpacing: Space.sm,
                   children: <Widget>[
-                    FilledButton(
+                    AppButton(
+                      label: 'Run checks',
+                      compact: true,
                       onPressed: _running ? null : () => unawaited(_run(value)),
-                      child: const Text('Run checks'),
                     ),
-                    OutlinedButton(
+                    AppButton(
+                      label: 'Reset user data',
+                      type: AppButtonType.outlined,
+                      compact: true,
                       onPressed: _running ? null : () => unawaited(_reset()),
-                      child: const Text('Reset user data'),
                     ),
-                    OutlinedButton(
+                    AppButton(
+                      label: _linger ? 'Leave Mull' : 'Enter Mull',
+                      type: AppButtonType.outlined,
+                      compact: true,
                       onPressed: () => setState(() => _linger = !_linger),
-                      child: Text(_linger ? 'Leave Mull' : 'Enter Mull'),
                     ),
                   ],
                 ),

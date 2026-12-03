@@ -12,6 +12,7 @@ import 'package:mull/core/providers.dart';
 import 'package:mull/core/theme/app_theme.dart';
 import 'package:mull/core/theme/palette.dart';
 import 'package:mull/features/dictionary/search_screen.dart';
+import 'package:mull/features/dictionary/voice_overlay.dart';
 import 'package:mull/features/settings/settings_controller.dart';
 import 'package:mull/shared/widgets/chips.dart';
 import 'package:mull/shared/widgets/fields.dart';
@@ -90,12 +91,14 @@ void main() {
         expect(find.byType(PillChip).hitTestable(), findsNothing, reason: 'filters scrolled away');
         if (floating) {
           // The header pill's geometry: 12 in from each side, 8 under the
-          // status bar (none here), 56 tall, the hairline on.
+          // status bar (none here), 56 tall, beside the 56x56 VoiceMicButton.
           for (int i = 0; i < 60; i++) {
             await tester.pump(const Duration(milliseconds: 16));
           }
           final Rect r = tester.getRect(find.ancestor(of: find.byType(SearchField), matching: find.byType(Container)).first);
-          expect(r, rectMoreOrLessEquals(const Rect.fromLTWH(12, 8, 336, 56), epsilon: 0.5));
+          final Rect mic = tester.getRect(find.byType(VoiceMicButton));
+          expect(r, rectMoreOrLessEquals(const Rect.fromLTWH(12, 8, 272, 56), epsilon: 0.5));
+          expect(mic, rectMoreOrLessEquals(const Rect.fromLTWH(292, 8, 56, 56), epsilon: 0.5));
           expect(find.byType(SearchField).hitTestable(), findsOneWidget);
           // Back at the top it is the resting bar again.
           await tester.drag(find.byType(CustomScrollView), const Offset(0, 4000));
@@ -103,8 +106,11 @@ void main() {
             await tester.pump(const Duration(milliseconds: 16));
           }
           final Rect rest = tester.getRect(find.ancestor(of: find.byType(SearchField), matching: find.byType(Container)).first);
+          final Rect restMic = tester.getRect(find.byType(VoiceMicButton));
           expect(rest.left, closeTo(20, 0.5));
           expect(rest.height, closeTo(48, 0.5));
+          expect(restMic.height, closeTo(48, 0.5));
+          expect(restMic.right, closeTo(360 - 20, 0.5));
         } else {
           expect(find.byType(SearchField).hitTestable(), findsNothing, reason: 'nothing is sticky with Floating header off');
         }
@@ -144,9 +150,11 @@ void main() {
       await tester.pump();
       final Rect title = tester.getRect(find.text('Search'));
       final Rect field = tester.getRect(find.byType(SearchField));
+      final Rect mic = tester.getRect(find.byType(VoiceMicButton));
       expect(field.top, greaterThanOrEqualTo(title.bottom), reason: 'the field is under the title, not behind it');
       expect(field.left, 20);
-      expect(field.right, 360 - 20);
+      expect(mic.right, 360 - 20);
+      expect(mic.height, closeTo(field.height, 0.5));
       expect(find.byType(SearchField).hitTestable(), findsOneWidget);
       expect(tester.getRect(find.byType(PillChip).first).top, greaterThanOrEqualTo(field.bottom));
 

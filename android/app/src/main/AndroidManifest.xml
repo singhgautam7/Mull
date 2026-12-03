@@ -3,6 +3,10 @@
          and the alarm re-armed after a reboot. No network, still. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Microphone, used solely for optional on-device voice search.
+         Nothing is recorded or transmitted. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:label="Mull"
         android:enableOnBackInvokedCallback="true"
@@ -104,6 +108,10 @@
         <!-- Binding to the device's text-to-speech engine for the speaker button. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <!-- Lets speech_to_text discover the on-device speech recognizer. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

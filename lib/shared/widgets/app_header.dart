@@ -916,9 +916,10 @@ class _TitleSlot extends StatelessWidget {
 /// A sliver, inside a [HeaderPage] with `scrollAway: true`. [child] is the
 /// bare field; it keeps its element (and focus) through the morph.
 class HeaderSearchBar extends StatelessWidget {
-  const HeaderSearchBar({required this.child, super.key});
+  const HeaderSearchBar({required this.child, this.trailingBuilder, super.key});
 
   final Widget child;
+  final Widget Function(double height)? trailingBuilder;
 
   /// The field's height at rest.
   static const double restHeight = 48;
@@ -931,6 +932,7 @@ class HeaderSearchBar extends StatelessWidget {
       delegate: _SearchBarDelegate(
         extent: scope.statusBar + HeaderSpec.top + restHeight + Space.md,
         pins: scope.pins,
+        trailingBuilder: trailingBuilder,
         child: child,
       ),
     );
@@ -938,11 +940,17 @@ class HeaderSearchBar extends StatelessWidget {
 }
 
 class _SearchBarDelegate extends SliverPersistentHeaderDelegate {
-  const _SearchBarDelegate({required this.extent, required this.pins, required this.child});
+  const _SearchBarDelegate({
+    required this.extent,
+    required this.pins,
+    required this.child,
+    this.trailingBuilder,
+  });
 
   final double extent;
   final bool pins;
   final Widget child;
+  final Widget Function(double height)? trailingBuilder;
 
   @override
   double get minExtent => extent;
@@ -950,17 +958,26 @@ class _SearchBarDelegate extends SliverPersistentHeaderDelegate {
   double get maxExtent => extent;
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      _SearchPill(under: pins ? shrinkOffset : 0, child: child);
+      _SearchPill(
+        under: pins ? shrinkOffset : 0,
+        trailingBuilder: trailingBuilder,
+        child: child,
+      );
   @override
-  bool shouldRebuild(_SearchBarDelegate old) => extent != old.extent || pins != old.pins || child != old.child;
+  bool shouldRebuild(_SearchBarDelegate old) =>
+      extent != old.extent ||
+      pins != old.pins ||
+      child != old.child ||
+      trailingBuilder != old.trailingBuilder;
 }
 
 class _SearchPill extends StatefulWidget {
-  const _SearchPill({required this.under, required this.child});
+  const _SearchPill({required this.under, required this.child, this.trailingBuilder});
 
   /// How far the content has gone under the bar.
   final double under;
   final Widget child;
+  final Widget Function(double height)? trailingBuilder;
 
   @override
   State<_SearchPill> createState() => _SearchPillState();
@@ -1007,24 +1024,33 @@ class _SearchPillState extends State<_SearchPill> with SingleTickerProviderState
         final double q = p.clamp(0.0, 1.0);
         final double side = Space.screen + (HeaderSpec.margin - Space.screen) * p;
         final double height = HeaderSearchBar.restHeight + (HeaderSpec.pillHeight - HeaderSearchBar.restHeight) * q;
+        final Widget pillBox = Container(
+          height: height,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Color.lerp(c.surfaceContainerHigh, c.surfaceContainer, q),
+            borderRadius: BorderRadius.circular(height / 2),
+          ),
+          // In front, so the hairline takes no room from the field.
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(height / 2),
+            border: Border.all(color: c.outline.withValues(alpha: c.outline.a * q)),
+          ),
+          child: child,
+        );
         return Padding(
           padding: EdgeInsets.fromLTRB(side, sb + HeaderSpec.top, side, 0),
           child: Align(
             alignment: Alignment.topCenter,
-            child: Container(
-              height: height,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Color.lerp(c.surfaceContainerHigh, c.surfaceContainer, q),
-                borderRadius: BorderRadius.circular(height / 2),
-              ),
-              // In front, so the hairline takes no room from the field.
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(height / 2),
-                border: Border.all(color: c.outline.withValues(alpha: c.outline.a * q)),
-              ),
-              child: child,
-            ),
+            child: widget.trailingBuilder == null
+                ? pillBox
+                : Row(
+                    spacing: Space.sm,
+                    children: <Widget>[
+                      Expanded(child: pillBox),
+                      widget.trailingBuilder!(height),
+                    ],
+                  ),
           ),
         );
       },

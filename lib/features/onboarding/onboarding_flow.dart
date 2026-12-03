@@ -63,7 +63,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
               // Same height on every page, so nothing jumps when Skip leaves.
               SizedBox(
                 height: OnboardingSpec.skipHeight,
-                child: setup ? null : OnboardingSkip(onSkip: () => _pages.jumpToPage(_setup)),
+                child: setup ? null : OnboardingSkip(onSkip: () => _goTo(_setup)),
               ),
               Expanded(
                 child: PageView(

@@ -15,6 +15,7 @@ class Bookmarks extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{wordKey};
 }
 
+@TableIndex(name: 'idx_notes_updated', columns: <Symbol>{#updatedAt})
 @DataClassName('Note')
 class Notes extends Table {
   TextColumn get wordKey => text()();
@@ -76,6 +77,7 @@ class UserCollections extends Table {
   TextColumn get note => text().nullable()();
 }
 
+@TableIndex(name: 'idx_collection_words_key', columns: <Symbol>{#wordKey})
 @DataClassName('UserCollectionWord')
 class UserCollectionWords extends Table {
   IntColumn get collectionId =>
@@ -90,6 +92,7 @@ class UserCollectionWords extends Table {
 
 /// One row per word the user has dwelt on. The whole spaced repetition
 /// state: a count and a last-seen time, nothing more.
+@TableIndex(name: 'idx_seen_count_last', columns: <Symbol>{#seenCount, #lastSeenAt})
 @DataClassName('SeenWord')
 class Seen extends Table {
   TextColumn get wordKey => text()();
@@ -102,6 +105,7 @@ class Seen extends Table {
 }
 
 /// Append-only log behind Stats: words seen per day, time-of-day heatmap.
+@TableIndex(name: 'idx_seen_events_at', columns: <Symbol>{#at})
 @DataClassName('SeenEvent')
 class SeenEvents extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -109,6 +113,7 @@ class SeenEvents extends Table {
   DateTimeColumn get at => dateTime()();
 }
 
+@TableIndex(name: 'idx_recent_searches_at', columns: <Symbol>{#at})
 @DataClassName('RecentSearch')
 class RecentSearches extends Table {
   TextColumn get query => text()();
@@ -119,6 +124,7 @@ class RecentSearches extends Table {
 }
 
 /// Words opened from a search result: Home's "Recently looked up".
+@TableIndex(name: 'idx_recent_lookups_at', columns: <Symbol>{#at})
 @DataClassName('RecentLookup')
 class RecentLookups extends Table {
   TextColumn get wordKey => text()();
@@ -126,6 +132,15 @@ class RecentLookups extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => <Column<Object>>{wordKey};
+}
+
+/// Chronological log of words and phrases the user explicitly opened.
+@TableIndex(name: 'idx_word_history_opened', columns: <Symbol>{#openedAt, #id})
+@DataClassName('WordHistoryEntry')
+class WordHistory extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get wordKey => text()();
+  DateTimeColumn get openedAt => dateTime()();
 }
 
 /// A mix is a query over collections plus a rule about seen words. It is
@@ -166,6 +181,7 @@ class MixSettings extends Table {
 
 /// Context captured from Android text processing or sharing. Contexts are
 /// private user text and are deliberately separate from curated examples.
+@TableIndex(name: 'idx_word_contexts_key', columns: <Symbol>{#wordKey, #capturedAt})
 @DataClassName('WordContext')
 class WordContexts extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -177,6 +193,7 @@ class WordContexts extends Table {
 
 /// A completed or abandoned quiz belongs to a shelf, never the other way
 /// around. Keeping the shelf slug as text also supports shipped shelves.
+@TableIndex(name: 'idx_quiz_sessions_started', columns: <Symbol>{#startedAt, #id})
 @DataClassName('QuizSession')
 class QuizSessions extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -188,6 +205,8 @@ class QuizSessions extends Table {
   BoolColumn get wasAbandoned => boolean().withDefault(const Constant(false))();
 }
 
+@TableIndex(name: 'idx_quiz_answers_session', columns: <Symbol>{#sessionId})
+@TableIndex(name: 'idx_quiz_answers_word_time', columns: <Symbol>{#wordKey, #answeredAt})
 @DataClassName('QuizAnswer')
 class QuizAnswers extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -235,6 +254,7 @@ class AppState extends Table {
     SeenEvents,
     RecentSearches,
     RecentLookups,
+    WordHistory,
     Mixes,
     MixSources,
     MixSettings,
@@ -261,7 +281,7 @@ class UserDatabase extends _$UserDatabase {
   UserDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -283,11 +303,77 @@ class UserDatabase extends _$UserDatabase {
         await m.addColumn(userCollections, userCollections.icon);
         await m.addColumn(userCollections, userCollections.note);
       }
+      if (from < 6) {
+        await m.createTable(wordHistory);
+        // Seed history from existing recent lookups when that table exists.
+        final QueryRow? hasRecent = await customSelect(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recent_lookups'",
+        ).getSingleOrNull();
+        if (hasRecent != null) {
+          await customStatement('''
+            INSERT INTO word_history(word_key, opened_at)
+            SELECT word_key, at FROM recent_lookups ORDER BY at ASC
+          ''');
+        }
+      }
+      if (from < 7) {
+        await _createPerformanceIndexes();
+      }
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      await customStatement('PRAGMA journal_mode = WAL');
+      await customStatement('PRAGMA synchronous = NORMAL');
     },
   );
+
+  Future<void> _createPerformanceIndexes() async {
+    final List<QueryRow> tablesRows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ).get();
+    final Set<String> tables = <String>{
+      for (final QueryRow r in tablesRows) r.read<String>('name'),
+    };
+    const Map<String, List<String>> indexes = <String, List<String>>{
+      'notes': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes (updated_at)',
+      ],
+      'user_collection_words': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_collection_words_key ON user_collection_words (word_key)',
+      ],
+      'seen': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_seen_count_last ON seen (seen_count, last_seen_at)',
+      ],
+      'seen_events': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_seen_events_at ON seen_events (at)',
+      ],
+      'recent_searches': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_recent_searches_at ON recent_searches (at)',
+      ],
+      'recent_lookups': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_recent_lookups_at ON recent_lookups (at)',
+      ],
+      'word_history': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_word_history_opened ON word_history (opened_at, id)',
+      ],
+      'word_contexts': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_word_contexts_key ON word_contexts (word_key, captured_at)',
+      ],
+      'quiz_sessions': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_quiz_sessions_started ON quiz_sessions (started_at, id)',
+      ],
+      'quiz_answers': <String>[
+        'CREATE INDEX IF NOT EXISTS idx_quiz_answers_session ON quiz_answers (session_id)',
+        'CREATE INDEX IF NOT EXISTS idx_quiz_answers_word_time ON quiz_answers (word_key, answered_at)',
+      ],
+    };
+    for (final MapEntry<String, List<String>> e in indexes.entries) {
+      if (!tables.contains(e.key)) continue;
+      for (final String sql in e.value) {
+        await customStatement(sql);
+      }
+    }
+  }
 
   /// Schema 3: bookmarks, "From my reading" and every user list become rows
   /// of [UserCollections], keyed by `word_key` (rule D4). The old tables are

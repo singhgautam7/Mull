@@ -16,7 +16,8 @@ class MixSpec {
     required this.seenPolicy,
     this.shuffle = true,
     this.includeBookmarkedOnly = false,
-  }) : _scope = null;
+  }) : _scope = null,
+       isDueOnly = false;
 
   /// Scoped play from a collection card, built-in or the user's own: an
   /// ephemeral spec that is never written to the database and never touches
@@ -29,7 +30,20 @@ class MixSpec {
       _scope = collectionSlug,
       seenPolicy = policy,
       shuffle = true,
-      includeBookmarkedOnly = false;
+      includeBookmarkedOnly = false,
+      isDueOnly = false;
+
+  /// Ephemeral review session playing only words currently due per SRS.
+  const MixSpec.dueReview()
+    : id = null,
+      name = 'Due to revisit',
+      isPreset = false,
+      sources = const <String>[],
+      _scope = null,
+      seenPolicy = SeenPolicy.reviewOnly,
+      shuffle = false,
+      includeBookmarkedOnly = false,
+      isDueOnly = true;
 
   final int? id;
   final String name;
@@ -40,6 +54,9 @@ class MixSpec {
 
   /// The Review preset: the pool is whatever the user has bookmarked.
   final bool includeBookmarkedOnly;
+
+  /// Plays all seen words currently due per [isDue], most overdue first.
+  final bool isDueOnly;
   final String? _scope;
 
   bool get isScoped => _scope != null;

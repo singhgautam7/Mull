@@ -29,41 +29,39 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final MullColors c = context.colors;
-    return Padding(
-      padding: inset
-          // An action's 48dp hit region already holds the space around the text.
-          ? trailing is SectionHeaderAction
-              ? const EdgeInsets.symmetric(horizontal: Space.screen)
-              : const EdgeInsets.fromLTRB(Space.screen, 2, Space.screen, Space.row)
-          : EdgeInsets.zero,
-      // Both sides keep their natural width (each may take at most half, so
-      // the largest font scale wraps instead of overflowing) and spaceBetween
-      // puts the trailing's right edge on the content edge. The trailing must
-      // not expand itself (no bare Center): SectionHeaderAction does not.
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: <Widget>[
-          Flexible(
-            child: Text(
-              label.toUpperCase(),
-              style: MullType.sectionHeader.copyWith(
-                color: accent ? c.accent : c.onSurfaceVariant,
-              ),
+    final Widget row = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            label.toUpperCase(),
+            style: MullType.sectionHeader.copyWith(
+              color: accent ? c.accent : c.onSurfaceVariant,
             ),
           ),
-          if (trailing != null) ...<Widget>[
-            const SizedBox(width: Space.md),
-            Flexible(child: trailing!),
-          ],
+        ),
+        if (trailing != null) ...<Widget>[
+          const SizedBox(width: Space.md),
+          Flexible(child: trailing!),
         ],
+      ],
+    );
+    if (!inset) return row;
+    return Padding(
+      // Fixed minimum height keeps headers with and without trailing actions
+      // at identical top/bottom spacing across Home and Shelves.
+      padding: const EdgeInsets.fromLTRB(Space.screen, 0, Space.screen, Space.xs),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 28),
+        child: row,
       ),
     );
   }
 }
 
-/// The right-hand action of a [SectionHeader] ("See all"): a 48dp tall hit
-/// region, the text flush with the content edge.
+/// The right-hand action of a [SectionHeader] ("See all"): aligned to the
+/// content edge without adding extra vertical margin above the section title.
 class SectionHeaderAction extends StatelessWidget {
   const SectionHeaderAction({
     required this.label,
@@ -87,18 +85,31 @@ class SectionHeaderAction extends StatelessWidget {
       excludeSemantics: true,
       child: Pressable(
         kind: PressKind.row,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: IconSpec.tapTarget),
-          child: Align(
-            widthFactor: 1,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.xs,
-              children: <Widget>[
-                if (icon != null) Icon(icon, size: 14, color: c.accent),
-                Flexible(child: Text(label, style: MullType.monoLabel.copyWith(color: c.accent))),
-              ],
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: Radii.chipR,
+          child: InkWell(
+            borderRadius: Radii.chipR,
+            splashFactory: InkSparkle.splashFactory,
+            splashColor: c.accent.withValues(alpha: 0.14),
+            highlightColor: c.accent.withValues(alpha: 0.08),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 28),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xs),
+                child: Align(
+                  widthFactor: 1,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.xs,
+                    children: <Widget>[
+                      if (icon != null) Icon(icon, size: 14, color: c.accent),
+                      Flexible(child: Text(label, style: MullType.monoLabel.copyWith(color: c.accent))),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),

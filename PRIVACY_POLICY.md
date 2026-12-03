@@ -48,6 +48,7 @@ Mull requires minimal device permissions to function as intended:
 | :--- | :--- |
 | `android.permission.POST_NOTIFICATIONS` | Only if you turn on the word-of-the-day reminder: one local notification a day at the time you chose. Nothing else will ever notify you. |
 | `android.permission.RECEIVE_BOOT_COMPLETED` | Re-arms that daily reminder after the device restarts. |
+| `android.permission.RECORD_AUDIO` | Only if you tap Voice search: runs your phone's on-device speech recognition to fill the search bar. Nothing is recorded, saved as audio, or transmitted. |
 
 Mull does **not** request the `INTERNET` permission. The notification and the launcher widget are built from the dictionary already on your device.
 

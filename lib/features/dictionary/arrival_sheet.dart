@@ -156,6 +156,7 @@ class _UnknownWordArrivalSheet extends ConsumerWidget {
                 wordKey: w.wordKey,
                 fromOutside: true,
                 sourceHint: sourceHint,
+                recordLookup: true,
               );
             },
           ),
@@ -284,7 +285,6 @@ class _MultipleWordsArrivalSheet extends ConsumerWidget {
                     label: m.word!.headword,
                     onTap: () {
                       final UserRepository user = ref.read(userRepositoryProvider);
-                      unawaited(user.recordLookup(m.word!.wordKey));
                       unawaited(
                         user.addContext(
                           m.word!.wordKey,
@@ -298,6 +298,7 @@ class _MultipleWordsArrivalSheet extends ConsumerWidget {
                         wordKey: m.word!.wordKey,
                         fromOutside: true,
                         sourceHint: sourceHint,
+                        recordLookup: true,
                       );
                     },
                   ),

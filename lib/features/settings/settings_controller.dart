@@ -38,6 +38,7 @@ class AppSettings {
     this.wotdExcludedBuiltin = const <String>[],
     this.wotdIncludedUser = const <String>[],
     this.onboarded = false,
+    this.motionPreference = MotionPreference.auto,
     this.deviceClass = DeviceClass.unknown,
     this.floatingHeader = true,
     this.pillMode = PillMode.always,
@@ -74,6 +75,7 @@ class AppSettings {
   final List<String> wotdIncludedUser;
 
   final bool onboarded;
+  final MotionPreference motionPreference;
 
   /// Cached result of the one-off RAM check; [DeviceClass.unknown] until it
   /// has run once, off the startup path.
@@ -90,7 +92,7 @@ class AppSettings {
   final bool expressiveColors;
 
   /// Effective level before the phone's Remove animations is applied.
-  MotionLevel get motionLevel => resolveMotionLevel(deviceClass);
+  MotionLevel get motionLevel => resolveMotionLevel(deviceClass, pref: motionPreference);
 
   ThemeFamily get family => ThemeFamily.byId(familyId);
 
@@ -128,6 +130,7 @@ class AppSettings {
     List<String>? wotdExcludedBuiltin,
     List<String>? wotdIncludedUser,
     bool? onboarded,
+    MotionPreference? motionPreference,
     DeviceClass? deviceClass,
     bool? floatingHeader,
     PillMode? pillMode,
@@ -148,6 +151,7 @@ class AppSettings {
     wotdExcludedBuiltin: wotdExcludedBuiltin ?? this.wotdExcludedBuiltin,
     wotdIncludedUser: wotdIncludedUser ?? this.wotdIncludedUser,
     onboarded: onboarded ?? this.onboarded,
+    motionPreference: motionPreference ?? this.motionPreference,
     deviceClass: deviceClass ?? this.deviceClass,
     floatingHeader: floatingHeader ?? this.floatingHeader,
     pillMode: pillMode ?? this.pillMode,
@@ -169,6 +173,7 @@ class AppSettings {
   static const String kWotdExcludedBuiltin = 'wotd.excludedBuiltin';
   static const String kWotdIncludedUser = 'wotd.includedUser';
   static const String kOnboarded = 'app.onboarded';
+  static const String kMotionPreference = 'motion.preference';
   static const String kDeviceClass = 'motion.deviceClass';
   static const String kFloatingHeader = 'header.floating';
   static const String kPillMode = 'header.pill';
@@ -202,6 +207,7 @@ class AppSettings {
       prefs.getStringList(kWotdIncludedUser) ?? const <String>[],
     ),
     onboarded: prefs.getBool(kOnboarded) ?? false,
+    motionPreference: _named(MotionPreference.values, prefs.getString(kMotionPreference), MotionPreference.auto),
     deviceClass: _named(DeviceClass.values, prefs.getString(kDeviceClass), DeviceClass.unknown),
     floatingHeader: prefs.getBool(kFloatingHeader) ?? true,
     pillMode: _named(PillMode.values, prefs.getString(kPillMode), PillMode.always),
@@ -329,6 +335,11 @@ class SettingsController extends Notifier<AppSettings> {
     }
   }
 
+  Future<void> setMotionPreference(MotionPreference value) async {
+    state = state.copyWith(motionPreference: value);
+    await _prefs.setString(AppSettings.kMotionPreference, value.name);
+  }
+
   Future<void> setFloatingHeader({required bool value}) async {
     state = state.copyWith(floatingHeader: value);
     await _prefs.setBool(AppSettings.kFloatingHeader, value);
@@ -367,3 +378,24 @@ class SettingsController extends Notifier<AppSettings> {
 
 final NotifierProvider<SettingsController, AppSettings> settingsProvider =
     NotifierProvider<SettingsController, AppSettings>(SettingsController.new);
+
+/// Reactive last backup timestamp stored by [DataTransferRepository] under
+/// `'data.last_export_at'`, so Settings and Data update immediately after export.
+class LastBackupNotifier extends Notifier<DateTime?> {
+  static const String prefKey = 'data.last_export_at';
+
+  @override
+  DateTime? build() => DateTime.tryParse(ref.watch(prefsProvider).getString(prefKey) ?? '');
+
+  void refresh() {
+    state = DateTime.tryParse(ref.read(prefsProvider).getString(prefKey) ?? '');
+  }
+
+  Future<void> clear() async {
+    await ref.read(prefsProvider).remove(prefKey);
+    state = null;
+  }
+}
+
+final NotifierProvider<LastBackupNotifier, DateTime?> lastBackupAtProvider =
+    NotifierProvider<LastBackupNotifier, DateTime?>(LastBackupNotifier.new);

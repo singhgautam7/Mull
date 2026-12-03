@@ -132,9 +132,9 @@ class MoreEntryRow extends StatelessWidget {
   }
 }
 
-/// More: weekly stats card at the top, Tools (Notes, Stats), and About
-/// (Settings, About Mull). Data, Permissions, Privacy and Dictionary sit inside
-/// Settings. Seven taps on the footer line opens the debug route.
+/// More: weekly stats card at the top, Tools (Notes, History, Quiz history,
+/// Stats), and About (Settings, About Mull). Data, Permissions, Privacy and
+/// Dictionary sit inside Settings. Seven taps on the footer line opens debug.
 class MoreScreen extends ConsumerStatefulWidget {
   const MoreScreen({super.key});
 
@@ -165,6 +165,8 @@ class _MoreScreenState extends ConsumerState<MoreScreen> {
               gap: Space.section,
               children: <Widget>[
                 MoreEntryRow(icon: Icons.sticky_note_2_outlined, title: 'Notes', subtitle: 'Everything you wrote on a word', onTap: () => unawaited(context.push(Routes.notes))),
+                MoreEntryRow(icon: Icons.history_rounded, title: 'History', subtitle: 'Words and phrases you opened', onTap: () => unawaited(context.push(Routes.history))),
+                MoreEntryRow(icon: Icons.quiz_outlined, title: 'Quiz history', subtitle: 'Past quiz scores and dates', onTap: () => unawaited(context.push(Routes.quizHistory))),
                 MoreEntryRow(icon: Icons.bar_chart_rounded, title: 'Stats', subtitle: 'Words seen and revisited', onTap: () => unawaited(context.push(Routes.stats))),
               ],
             ),

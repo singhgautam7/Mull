@@ -71,6 +71,8 @@ abstract final class AppTheme {
       textTheme: text,
       fontFamily: MullType.sans,
       splashFactory: InkSparkle.splashFactory,
+      splashColor: c.onSurface.withValues(alpha: 0.1),
+      highlightColor: c.onSurface.withValues(alpha: 0.1),
       extensions: <ThemeExtension<dynamic>>[c],
       // Depth lives in 1px outlines. Material's tonal elevation is off.
       cardTheme: CardThemeData(

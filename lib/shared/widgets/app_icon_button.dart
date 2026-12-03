@@ -136,6 +136,9 @@ class AppIconButton extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: onPressed,
+                splashFactory: InkSparkle.splashFactory,
+                splashColor: glyph.withValues(alpha: 0.16),
+                highlightColor: glyph.withValues(alpha: 0.08),
                 onLongPress: onLongPress == null
                     ? null
                     : () {

@@ -17,6 +17,8 @@ import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/app_snackbar.dart';
 import '../../shared/widgets/selectable_card.dart';
+import '../home/home_widgets_config.dart';
+import 'settings_controller.dart';
 import 'settings_widgets.dart';
 
 /// HANDOFF 16.3: pick a Mull export, preview what is in it, then merge or
@@ -79,6 +81,8 @@ class _ImportAppDataScreenState extends ConsumerState<ImportAppDataScreen> {
           .read(dataTransferRepositoryProvider)
           .apply(preview, mode: _mode);
       if (!mounted) return;
+      ref.read(homeWidgetsProvider.notifier).refresh();
+      ref.invalidate(settingsProvider);
       context.pop();
       AppSnackbar.info(
         context,

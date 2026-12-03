@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,7 +18,18 @@ import 'note_sheet.dart';
 /// HANDOFF 3.6. IDIOM label, the phrase at 36, register chip, then WHAT IT
 /// MEANS and IN CONTEXT. No IPA, no sense numbering, no POS: the field set is
 /// visibly different from a word.
-Future<void> showIdiomSheet(BuildContext context, {required Idiom idiom}) {
+Future<void> showIdiomSheet(
+  BuildContext context, {
+  required Idiom idiom,
+  bool recordHistory = true,
+}) {
+  if (recordHistory) {
+    unawaited(
+      ProviderScope.containerOf(context, listen: false)
+          .read(userRepositoryProvider)
+          .recordWordHistory(idiom.idiomKey),
+    );
+  }
   return showAppBottomSheet<void>(
     context: context,
     builder: (BuildContext ctx) => _IdiomSheet(idiom: idiom),

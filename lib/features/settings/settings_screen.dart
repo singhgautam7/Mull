@@ -17,10 +17,13 @@ import '../../shared/widgets/app_button.dart';
 import '../../shared/widgets/chips.dart';
 import '../../core/motion/motion.dart';
 import 'floating_header_sheet.dart';
+import '../home/home_widgets_config.dart';
 import 'info_screens.dart';
 import 'more_screen.dart';
+import 'motion_sheet.dart';
 import 'settings_controller.dart';
 import 'settings_widgets.dart';
+import 'text_size_sheet.dart';
 import 'wotd_shelves_screen.dart' show wotdEligibleShelves;
 
 /// HANDOFF 3.10, regrouped the way Kuber does it: a hub that opens clear
@@ -71,94 +74,6 @@ class SettingsScreen extends ConsumerWidget {
             ),
         ],
       ),
-    );
-  }
-
-  static Future<void> _showTextSizeSheet(BuildContext context) {
-    return showAppBottomSheet<void>(
-      context: context,
-      title: 'Text size',
-      showClose: true,
-      actions: AppButton(
-        label: 'Done',
-        fullWidth: true,
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      builder: (BuildContext sheetContext) {
-        return Consumer(
-          builder: (BuildContext context, WidgetRef ref, _) {
-            final MullColors c = context.colors;
-            final AppSettings s = ref.watch(settingsProvider);
-            final SettingsController ctl = ref.read(settingsProvider.notifier);
-            final String label = s.textScale == 1.0
-                ? 'Default'
-                : '${(s.textScale * 100).round()}%';
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.screen),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      Text(
-                        'Scale',
-                        style: MullType.titleMedium.copyWith(
-                          color: c.onSurface,
-                        ),
-                      ),
-                      Text(
-                        label,
-                        style: MullType.monoLabel.copyWith(color: c.primary),
-                      ),
-                    ],
-                  ),
-                  Slider(
-                    value: s.textScale,
-                    min: 0.85,
-                    max: 1.3,
-                    divisions: 9,
-                    label: label,
-                    onChanged: (double v) =>
-                        ctl.setTextScale(double.parse(v.toStringAsFixed(2))),
-                  ),
-                  const SizedBox(height: Space.md),
-                  Container(
-                    padding: const EdgeInsets.all(Space.md),
-                    decoration: BoxDecoration(
-                      color: c.surfaceContainer,
-                      borderRadius: Radii.cardR,
-                      border: Border.all(color: c.outline),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'PREVIEW',
-                          style: MullType.monoLabel.copyWith(
-                            color: c.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'The smell of rain falling on dry earth after a summer drought.',
-                          style: MullType.body.copyWith(
-                            fontSize: MullType.body.fontSize! * s.textScale,
-                            color: c.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: Space.md),
-                ],
-              ),
-            );
-          },
-        );
-      },
     );
   }
 
@@ -245,6 +160,7 @@ class SettingsScreen extends ConsumerWidget {
     final AppSettings s = ref.watch(settingsProvider);
     final int? entries = ref.watch(headwordCountProvider).value;
     final String? version = ref.watch(appVersionProvider).value;
+    final DateTime? lastBackup = ref.watch(lastBackupAtProvider);
     final List<Collection> wordShelves =
         s.wotdExcludedBuiltin.isEmpty && s.wotdIncludedUser.isEmpty
             ? const <Collection>[]
@@ -287,7 +203,9 @@ class SettingsScreen extends ConsumerWidget {
             SettingsRow(
               icon: Icons.storage_rounded,
               label: 'Data',
-              subtitle: 'Export, import and reset',
+              subtitle: lastBackup == null
+                  ? 'No backup yet · export, import and reset'
+                  : 'Last backup ${backupAgo(lastBackup)}',
               onTap: () => unawaited(context.push(Routes.data)),
             ),
           ],
@@ -305,7 +223,7 @@ class SettingsScreen extends ConsumerWidget {
             SettingsRow(
               icon: Icons.key_outlined,
               label: 'Permissions',
-              subtitle: 'Notifications',
+              subtitle: 'Notifications, microphone',
               onTap: () => unawaited(context.push(Routes.permissions)),
             ),
             SettingsRow(
@@ -351,9 +269,26 @@ class LookSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final AppSettings s = ref.watch(settingsProvider);
     final SettingsController ctl = ref.read(settingsProvider.notifier);
+    final int enabledWidgets = ref.watch(
+      homeWidgetsProvider.select(
+        (List<HomeWidgetConfig> list) =>
+            list.where((HomeWidgetConfig cfg) => cfg.enabled).length,
+      ),
+    );
     return SettingsScaffold(
       title: 'Look and feel',
       children: <Widget>[
+        SettingsGroup(
+          label: 'Home',
+          children: <Widget>[
+            SettingsRow(
+              icon: Icons.tune_rounded,
+              label: 'Home widgets',
+              value: '$enabledWidgets on',
+              onTap: () => context.push(Routes.editHomeWidgets),
+            ),
+          ],
+        ),
         SettingsGroup(
           label: 'Appearance',
           children: <Widget>[
@@ -372,11 +307,8 @@ class LookSettingsScreen extends ConsumerWidget {
             SettingsRow(
               icon: Icons.format_size_rounded,
               label: 'Text size',
-              value: s.textScale == 1.0
-                  ? 'Default'
-                  : '${(s.textScale * 100).round()}%',
-              onTap: () =>
-                  unawaited(SettingsScreen._showTextSizeSheet(context)),
+              value: textSizeLabelFor(s.textScale),
+              onTap: () => unawaited(showTextSizeSheet(context)),
             ),
             SettingsRow(
               icon: Icons.view_list_outlined,
@@ -401,6 +333,16 @@ class LookSettingsScreen extends ConsumerWidget {
               subtitle: 'A light tap on swipes and switches',
               value: s.haptics,
               onChanged: (bool v) => ctl.setHaptics(value: v),
+            ),
+            SettingsRow(
+              icon: Icons.animation_rounded,
+              label: 'Motion',
+              value: motionRowValue(
+                s.motionPreference,
+                s.deviceClass,
+                systemOff: systemMotionOff(context),
+              ),
+              onTap: () => unawaited(showMotionSheet(context)),
             ),
           ],
         ),

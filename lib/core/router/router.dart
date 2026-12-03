@@ -10,6 +10,9 @@ import '../../features/collections/import_words_screen.dart';
 import '../../features/collections/shelf_edit_screen.dart';
 import '../../features/collections/shelf_stats_screen.dart';
 import '../../features/dictionary/search_screen.dart';
+import '../../features/history/history_screen.dart';
+import '../../features/history/quiz_history_screen.dart';
+import '../../features/home/edit_home_widgets_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/linger/linger_screen.dart';
 import '../../features/quiz/quiz_screen.dart';
@@ -33,6 +36,7 @@ import '../../features/stats/stats_screen.dart';
 abstract final class Routes {
   static const String welcome = '/welcome';
   static const String home = '/home';
+  static const String editHomeWidgets = '/home/edit-widgets';
   static const String mull = '/mull';
   static const String search = '/search';
   static const String more = '/more';
@@ -41,6 +45,8 @@ abstract final class Routes {
   static const String importWords = '/shelves/import';
   static const String newShelf = '/shelves/new';
   static const String stats = '/more/stats';
+  static const String history = '/more/history';
+  static const String quizHistory = '/more/quiz-history';
   static const String notes = '/more/notes';
   static const String settings = '/more/settings';
   static const String theme = '/more/settings/theme';
@@ -69,6 +75,9 @@ abstract final class Routes {
 
   /// Play a saved mix (the mix sheet's saved list, Review the bookmarked).
   static String playMix(int id) => '$mull?mix=$id';
+
+  /// Review seen words currently due per spaced repetition.
+  static String get dueReview => '$mull?due=1';
 }
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -86,6 +95,11 @@ GoRouter buildRouter({required bool onboarded}) {
         path: Routes.debug,
         pageBuilder: (BuildContext c, GoRouterState s) =>
             mullPage<void>(state: s, child: const DebugScreen()),
+      ),
+      GoRoute(
+        path: Routes.editHomeWidgets,
+        pageBuilder: (BuildContext c, GoRouterState s) =>
+            mullPage<void>(state: s, child: const EditHomeWidgetsScreen()),
       ),
       GoRoute(
         path: Routes.importWords,
@@ -131,6 +145,16 @@ GoRouter buildRouter({required bool onboarded}) {
         path: Routes.notes,
         pageBuilder: (BuildContext c, GoRouterState s) =>
             mullPage<void>(state: s, child: const NotesScreen()),
+      ),
+      GoRoute(
+        path: Routes.history,
+        pageBuilder: (BuildContext c, GoRouterState s) =>
+            mullPage<void>(state: s, child: const HistoryScreen()),
+      ),
+      GoRoute(
+        path: Routes.quizHistory,
+        pageBuilder: (BuildContext c, GoRouterState s) =>
+            mullPage<void>(state: s, child: const QuizHistoryScreen()),
       ),
       GoRoute(
         path: Routes.stats,
@@ -229,6 +253,7 @@ GoRouter buildRouter({required bool onboarded}) {
                 builder: (BuildContext c, GoRouterState s) => LingerScreen(
                   scope: s.uri.queryParameters['scope'],
                   mixId: int.tryParse(s.uri.queryParameters['mix'] ?? ''),
+                  dueOnly: s.uri.queryParameters['due'] == '1',
                 ),
               ),
             ],
@@ -257,6 +282,7 @@ GoRouter buildRouter({required bool onboarded}) {
                   child: SearchScreen(
                     initialQuery: s.uri.queryParameters['q'],
                     focusToken: s.uri.queryParameters['focus'],
+                    voiceToken: s.uri.queryParameters['voice'],
                   ),
                 ),
               ),

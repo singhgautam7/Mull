@@ -461,6 +461,7 @@ class PermissionsScreen extends StatelessWidget {
       title: 'Permissions',
       children: <Widget>[
         const InfoParagraph(title: 'Notifications', text: 'Asked for only if you turn on Word of the day, and used for nothing else. One quiet notification at the time you choose.'),
+        const InfoParagraph(title: 'Microphone', text: 'Asked for only if you tap Voice search, and used only to hear what you speak on-device. Nothing is recorded or transmitted.'),
         const InfoParagraph(title: 'Internet', text: 'Not requested. Mull cannot reach the network.'),
         Text('Change either at any time in Android settings.', style: MullType.monoLabel.copyWith(color: c.onSurfaceMuted)),
       ],

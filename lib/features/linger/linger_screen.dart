@@ -37,13 +37,16 @@ import 'word_card.dart';
 /// from a collection card plays that collection only and never writes to
 /// the saved mix.
 class LingerScreen extends ConsumerStatefulWidget {
-  const LingerScreen({this.scope, this.mixId, super.key});
+  const LingerScreen({this.scope, this.mixId, this.dueOnly = false, super.key});
 
   /// A collection slug, built-in or the user's own: scoped play.
   final String? scope;
 
   /// A saved mix to make active and play.
   final int? mixId;
+
+  /// When true, plays only seen words currently due per spaced repetition.
+  final bool dueOnly;
 
   @override
   ConsumerState<LingerScreen> createState() => _LingerScreenState();
@@ -53,6 +56,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
   final PageController _pager = PageController();
   MixSpec? _mix;
   String? _scope;
+  bool _dueOnly = false;
   List<String> _queue = <String>[];
   final Set<String> _served = <String>{};
   final Map<String, WordEntry> _cards = <String, WordEntry>{};
@@ -62,6 +66,8 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
   bool _loading = true;
   int _index = 0;
   DateTime _enteredAt = DateTime.now();
+  bool _recordedCurrentCard = false;
+  bool _tabActive = true;
   final DateTime _sessionStart = DateTime.now();
   bool _softStopShown = false;
   bool _extending = false;
@@ -92,9 +98,24 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool active = TickerMode.valuesOf(context).enabled;
+    if (active == _tabActive) return;
+    _tabActive = active;
+    if (!active) {
+      unawaited(_exitCard(_index));
+    } else if (!_recordedCurrentCard) {
+      _enteredAt = DateTime.now();
+    }
+  }
+
+  @override
   void didUpdateWidget(LingerScreen old) {
     super.didUpdateWidget(old);
-    if (old.scope != widget.scope || old.mixId != widget.mixId) unawaited(_load());
+    if (old.scope != widget.scope || old.mixId != widget.mixId || old.dueOnly != widget.dueOnly) {
+      unawaited(_load());
+    }
   }
 
   @override
@@ -125,6 +146,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
       _queue = <String>[];
       _served.clear();
       _index = 0;
+      _recordedCurrentCard = false;
     });
     MixSpec? active = await _mixes.active();
     if (widget.mixId != null && widget.mixId != active?.id) {
@@ -134,8 +156,13 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
         active = m;
       }
     }
-    _scope = widget.scope;
-    if (_scope != null) {
+    _scope = null;
+    _dueOnly = widget.dueOnly && widget.scope == null;
+    if (_dueOnly) {
+      await _mixes.clearScoped();
+      _mix = const MixSpec.dueReview();
+    } else if (widget.scope != null) {
+      _scope = widget.scope;
       await _mixes.setScoped(_scope!);
       await _user.setAppState(UserRepository.kLastOpened, _scope);
       _mix = MixSpec.scoped(_scope!, active?.seenPolicy ?? SeenPolicy.light);
@@ -164,6 +191,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
   /// Plays an unsaved selection from the mix sheet.
   Future<void> _playCustom(List<String> sources, SeenPolicy policy) async {
     _scope = null;
+    _dueOnly = false;
     await _mixes.clearScoped();
     _mix = MixSpec(id: null, name: 'Custom mix', isPreset: false, sources: sources, seenPolicy: policy);
     setState(() {
@@ -244,9 +272,10 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
 
   /// Seen is written on card exit, after the dwell threshold, never on entry.
   Future<void> _exitCard(int i) async {
-    if (i < 0 || i >= _queue.length) return;
+    if (_recordedCurrentCard || i < 0 || i >= _queue.length) return;
     final Duration dwell = DateTime.now().difference(_enteredAt);
     if (dwell < kSeenDwellThreshold) return;
+    _recordedCurrentCard = true;
     await _user.markSeen(_queue[i]);
   }
 
@@ -256,6 +285,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
     setState(() {
       _index = i;
       _enteredAt = DateTime.now();
+      _recordedCurrentCard = false;
       if (!_softStopShown && DateTime.now().difference(_sessionStart) >= _kSoftStop) _softStopShown = true;
     });
     if (i >= _queue.length - 5 && !_exhausted) unawaited(_extend());
@@ -267,7 +297,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
     final MixChoice? choice = await showMixSheet(context, active: current);
     if (choice == null || !mounted) return;
     if (choice.mixId != null) {
-      if (_scope != null || choice.mixId != _mix?.id) {
+      if (_scope != null || _dueOnly || choice.mixId != _mix?.id) {
         context.go(Routes.playMix(choice.mixId!));
       } else {
         // "Mull these" on the same mix rebuilds the queue.
@@ -417,10 +447,15 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
                       title: scopeTitle ?? _scope!,
                       onClose: () => context.go(Routes.mull),
                     )
-                  : _MixChip(
-                      name: _mix?.name ?? '',
-                      onTap: () => unawaited(_openMixSheet()),
-                    ),
+                  : _dueOnly
+                      ? _ScopeChip(
+                          title: 'Due to revisit',
+                          onClose: () => context.go(Routes.mull),
+                        )
+                      : _MixChip(
+                          name: _mix?.name ?? '',
+                          onTap: () => unawaited(_openMixSheet()),
+                        ),
             ),
             // HANDOFF: the hairline, and only if the first card takes more
             // than a moment. It sits where the card's top edge will land.
@@ -449,6 +484,7 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
     final Collection? next = at >= 0 && at + 1 < all.length && all[at + 1].isMixable ? all[at + 1] : null;
 
     final bool scoped = _scope != null;
+    final bool due = _dueOnly;
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 34, 14, 104 + MullNavPill.liftOf(context)),
       child: Container(
@@ -463,18 +499,28 @@ class _LingerScreenState extends ConsumerState<LingerScreen> with WidgetsBinding
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             Text(
-              scoped ? 'That is all of ${scopeTitle ?? _scope}.' : 'You have seen every word in ${_mix?.name ?? 'this mix'}.',
+              scoped
+                  ? 'That is all of ${scopeTitle ?? _scope}.'
+                  : due
+                      ? 'You are caught up on due words.'
+                      : 'You have seen every word in ${_mix?.name ?? 'this mix'}.',
               style: MullType.display.copyWith(fontSize: 34, color: c.onSurface),
             ),
             const SizedBox(height: Space.lg),
             Text(
               scoped
                   ? '${grouped(total)} words, $bookmarked bookmarked along the way. Nothing loops back round.'
-                  : '${grouped(_served.length)} words, $bookmarked bookmarked. Fold familiar words back in, or narrow the mix and go again.',
+                  : due
+                      ? '${grouped(_served.length)} due words reviewed, $bookmarked bookmarked.'
+                      : '${grouped(_served.length)} words, $bookmarked bookmarked. Fold familiar words back in, or narrow the mix and go again.',
               style: MullType.body.copyWith(color: c.onSurfaceVariant),
             ),
             const SizedBox(height: Space.xl),
-            if (scoped) ...<Widget>[
+            if (due) ...<Widget>[
+              AppButton(label: 'Back to Home', fullWidth: true, onPressed: () => context.go(Routes.home)),
+              const SizedBox(height: Space.sm),
+              AppButton(label: 'Back to active mix', type: AppButtonType.outlined, fullWidth: true, onPressed: () => context.go(Routes.mull)),
+            ] else if (scoped) ...<Widget>[
               if (review != null && bookmarked > 0)
                 AppButton(label: 'Review the $bookmarked bookmarked', fullWidth: true, onPressed: () => context.go(Routes.playMix(review.id!))),
               if (next != null) ...<Widget>[

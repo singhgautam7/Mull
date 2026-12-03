@@ -53,6 +53,14 @@ class QueueBuilder {
   }) async {
     final DateTime at = now ?? DateTime.now();
     final Random rng = random ?? Random();
+    if (mix.isDueOnly) {
+      final Map<String, SeenWord> seen = await _user.allSeen();
+      final List<SeenWord> due = <SeenWord>[
+        for (final SeenWord s in seen.values)
+          if (!exclude.contains(s.wordKey) && isDue(s, at)) s,
+      ]..sort((SeenWord a, SeenWord b) => a.lastSeenAt.compareTo(b.lastSeenAt));
+      return due.take(size).map((SeenWord s) => s.wordKey).toList();
+    }
     final List<String> candidates = (await pool(mix))
         .where((String k) => !exclude.contains(k))
         .toList();

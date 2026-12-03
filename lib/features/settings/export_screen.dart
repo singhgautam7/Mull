@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/providers.dart';
 import '../../core/theme/tokens.dart';
 import '../../shared/widgets/app_button.dart';
+import 'settings_controller.dart';
 import 'settings_widgets.dart';
 
 /// The portable whole-app backup. The dictionary is deliberately excluded:
@@ -24,6 +25,7 @@ class ExportScreen extends ConsumerWidget {
     final File file = File(p.join(directory.path, 'mull-backup-$stamp.json'));
     await file.writeAsString(json);
     await transfer.markExported();
+    ref.read(lastBackupAtProvider.notifier).refresh();
     await SharePlus.instance.share(
       ShareParams(files: <XFile>[XFile(file.path)], text: 'Mull backup'),
     );

@@ -328,7 +328,7 @@ void main() {
   );
 
   testWidgets(
-    'MoreScreen shows Stats card, Tools (Notes, Stats) and About (Settings, About Mull)',
+    'MoreScreen shows Stats card, Tools (Notes, History, Quiz history, Stats) and About (Settings, About Mull)',
     (WidgetTester tester) async {
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(<String, Object>{
@@ -362,7 +362,7 @@ void main() {
         expect(find.text('Export'), findsNothing);
         expect(
           tester.widgetList<MoreEntryRow>(find.byType(MoreEntryRow)).map((MoreEntryRow r) => r.title),
-          <String>['Notes', 'Stats', 'Settings', 'About Mull'],
+          <String>['Notes', 'History', 'Quiz history', 'Stats', 'Settings', 'About Mull'],
         );
 
         await tester.pumpWidget(const SizedBox());
@@ -396,7 +396,7 @@ void main() {
 
       expect(find.text('IMPORT AND EXPORT'), findsOneWidget);
       expect(find.text('Export app data'), findsOneWidget);
-      expect(find.text('A JSON file, no dictionary'), findsOneWidget);
+      expect(find.text('Never backed up · JSON, no dictionary'), findsOneWidget);
       expect(find.text('Import app data'), findsOneWidget);
       expect(find.text('CLEAR AND RESET'), findsOneWidget);
       expect(find.text('Clear notes'), findsOneWidget);

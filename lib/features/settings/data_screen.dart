@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/database/data_transfer_repository.dart';
 import '../../core/database/user_db.dart';
 import '../../core/providers.dart';
 import '../../core/router/router.dart';
@@ -12,8 +11,10 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
+import '../../core/utils/format.dart';
 import '../../shared/widgets/app_bottom_sheet.dart';
 import '../../shared/widgets/app_button.dart';
+import '../home/home_widgets_config.dart';
 import 'settings_controller.dart';
 import 'settings_widgets.dart';
 
@@ -57,11 +58,10 @@ class _DataScreenState extends ConsumerState<DataScreen> {
   @override
   Widget build(BuildContext context) {
     final MullColors c = context.colors;
-    final DataTransferRepository transfer = ref.watch(dataTransferRepositoryProvider);
     final List<UserCollection> shelves = ref.watch(userCollectionsProvider).value ?? const <UserCollection>[];
     final int userShelfCount = shelves.where((UserCollection s) => s.kind == 'user').length;
 
-    final DateTime? lastExport = transfer.lastExportedAt;
+    final DateTime? lastExport = ref.watch(lastBackupAtProvider);
     final bool hasDataWorthSaving = _noteCount > 0 || userShelfCount > 0;
     final bool exportStale = lastExport == null ||
         DateTime.now().difference(lastExport).inDays >= 30;
@@ -119,7 +119,9 @@ class _DataScreenState extends ConsumerState<DataScreen> {
             SettingsRow(
               icon: Icons.ios_share_rounded,
               label: 'Export app data',
-              subtitle: 'A JSON file, no dictionary',
+              subtitle: lastExport == null
+                  ? 'Never backed up · JSON, no dictionary'
+                  : 'Last backup ${backupAgo(lastExport)} · JSON, no dictionary',
               onTap: () => context.push(Routes.export),
             ),
             SettingsRow(
@@ -185,6 +187,8 @@ class _DataScreenState extends ConsumerState<DataScreen> {
                 );
                 if (!ok) return;
                 await ref.read(userRepositoryProvider).resetAll();
+                await ref.read(lastBackupAtProvider.notifier).clear();
+                await ref.read(homeWidgetsProvider.notifier).reset();
                 ref.invalidate(dictionaryProvider);
                 if (context.mounted) {
                   unawaited(

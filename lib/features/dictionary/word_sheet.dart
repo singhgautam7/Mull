@@ -34,7 +34,25 @@ Future<void> showWordSheet(
   bool fromSearch = false,
   bool fromOutside = false,
   String? sourceHint,
+  bool recordHistory = true,
+  bool recordLookup = false,
+  bool? recordSeen,
 }) {
+  final bool writeHistory = recordHistory;
+  final bool writeSeen = recordSeen ?? recordHistory;
+  if (writeHistory || writeSeen || recordLookup) {
+    final ProviderContainer container = ProviderScope.containerOf(context, listen: false);
+    if (container.read(dictProvider).byKey(wordKey) != null) {
+      unawaited(
+        container.read(userRepositoryProvider).recordWordOpen(
+              wordKey,
+              recordHistory: writeHistory,
+              recordSeen: writeSeen,
+              recordLookup: recordLookup,
+            ),
+      );
+    }
+  }
   // The sheet is as tall as the entry, up to 90%: a one-sense word is a
   // short sheet, never a full one with the actions marooned at the bottom.
   return showAppBottomSheet<void>(

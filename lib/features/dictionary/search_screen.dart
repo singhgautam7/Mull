@@ -27,6 +27,7 @@ import '../../shared/widgets/states.dart';
 import '../settings/settings_controller.dart';
 import 'add_to_list_sheet.dart';
 import 'idiom_sheet.dart';
+import 'voice_overlay.dart';
 import 'word_sheet.dart';
 
 enum SearchSegment { all, words, idioms }
@@ -36,7 +37,13 @@ enum SearchSegment { all, words, idioms }
 /// dense rows (Settings > Appearance > Search results) with the matched run
 /// tinted.
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({this.initialSegment = SearchSegment.words, this.initialQuery, this.focusToken, super.key});
+  const SearchScreen({
+    this.initialSegment = SearchSegment.words,
+    this.initialQuery,
+    this.focusToken,
+    this.voiceToken,
+    super.key,
+  });
 
   final SearchSegment initialSegment;
 
@@ -44,9 +51,11 @@ class SearchScreen extends ConsumerStatefulWidget {
   final String? initialQuery;
 
   /// Set (to anything, each arrival a new value) by the launcher's search
-  /// widget: the field takes focus and the keyboard comes up. Normal
-  /// navigation to the tab leaves both alone.
+  /// widget or Home quick search: the field takes focus and keyboard rises.
   final String? focusToken;
+
+  /// Set (to a fresh value per tap) by Home's voice button: launches voice search.
+  final String? voiceToken;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -91,6 +100,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _set(q));
     }
     if (widget.focusToken != null) _raiseKeyboard();
+    if (widget.voiceToken != null) _launchVoiceAfterFrame();
   }
 
   void _raiseKeyboard() {
@@ -99,6 +109,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _focus.requestFocus();
       SystemChannels.textInput.invokeMethod<void>('TextInput.show');
     });
+  }
+
+  void _launchVoiceAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_startVoice());
+    });
+  }
+
+  Future<void> _startVoice() async {
+    _focus.unfocus();
+    final String? spoken = await showVoiceSearch(context);
+    if (!mounted || spoken == null) return;
+    if (spoken.isEmpty) {
+      _raiseKeyboard();
+      return;
+    }
+    _set(spoken);
   }
 
   Future<void> _loadRecent() async {
@@ -114,6 +141,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final String? q = widget.initialQuery;
     if (q != null && q.isNotEmpty && q != old.initialQuery) _set(q);
     if (widget.focusToken != null && widget.focusToken != old.focusToken) _raiseKeyboard();
+    if (widget.voiceToken != null && widget.voiceToken != old.voiceToken) _launchVoiceAfterFrame();
   }
 
   @override
@@ -183,11 +211,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _run(q);
   }
 
-  Future<void> _openWord(DictionaryWord w) async {
-    await ref.read(userRepositoryProvider).recordLookup(w.wordKey);
-    if (!mounted) return;
-    await showWordSheet(context, wordKey: w.wordKey, fromSearch: true);
-  }
+  Future<void> _openWord(DictionaryWord w) => showWordSheet(
+    context,
+    wordKey: w.wordKey,
+    fromSearch: true,
+    recordLookup: true,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +278,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return <Widget>[
       SliverToBoxAdapter(child: SizedBox(height: math.max(0, inset - sb - Space.sm))),
       HeaderSearchBar(
+        trailingBuilder: (double height) => VoiceMicButton(
+          key: const ValueKey<String>('search_voice_btn'),
+          size: height,
+          onTap: () => unawaited(_startVoice()),
+        ),
         child: SearchField(
           bare: true,
           controller: _field,

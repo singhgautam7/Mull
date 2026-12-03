@@ -2948,6 +2948,258 @@ class RecentLookupsCompanion extends UpdateCompanion<RecentLookup> {
   }
 }
 
+class $WordHistoryTable extends WordHistory
+    with TableInfo<$WordHistoryTable, WordHistoryEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WordHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _wordKeyMeta = const VerificationMeta(
+    'wordKey',
+  );
+  @override
+  late final GeneratedColumn<String> wordKey = GeneratedColumn<String>(
+    'word_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _openedAtMeta = const VerificationMeta(
+    'openedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> openedAt = GeneratedColumn<DateTime>(
+    'opened_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, wordKey, openedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'word_history';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WordHistoryEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('word_key')) {
+      context.handle(
+        _wordKeyMeta,
+        wordKey.isAcceptableOrUnknown(data['word_key']!, _wordKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_wordKeyMeta);
+    }
+    if (data.containsKey('opened_at')) {
+      context.handle(
+        _openedAtMeta,
+        openedAt.isAcceptableOrUnknown(data['opened_at']!, _openedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_openedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WordHistoryEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WordHistoryEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      wordKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}word_key'],
+      )!,
+      openedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}opened_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WordHistoryTable createAlias(String alias) {
+    return $WordHistoryTable(attachedDatabase, alias);
+  }
+}
+
+class WordHistoryEntry extends DataClass
+    implements Insertable<WordHistoryEntry> {
+  final int id;
+  final String wordKey;
+  final DateTime openedAt;
+  const WordHistoryEntry({
+    required this.id,
+    required this.wordKey,
+    required this.openedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['word_key'] = Variable<String>(wordKey);
+    map['opened_at'] = Variable<DateTime>(openedAt);
+    return map;
+  }
+
+  WordHistoryCompanion toCompanion(bool nullToAbsent) {
+    return WordHistoryCompanion(
+      id: Value(id),
+      wordKey: Value(wordKey),
+      openedAt: Value(openedAt),
+    );
+  }
+
+  factory WordHistoryEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WordHistoryEntry(
+      id: serializer.fromJson<int>(json['id']),
+      wordKey: serializer.fromJson<String>(json['wordKey']),
+      openedAt: serializer.fromJson<DateTime>(json['openedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'wordKey': serializer.toJson<String>(wordKey),
+      'openedAt': serializer.toJson<DateTime>(openedAt),
+    };
+  }
+
+  WordHistoryEntry copyWith({int? id, String? wordKey, DateTime? openedAt}) =>
+      WordHistoryEntry(
+        id: id ?? this.id,
+        wordKey: wordKey ?? this.wordKey,
+        openedAt: openedAt ?? this.openedAt,
+      );
+  WordHistoryEntry copyWithCompanion(WordHistoryCompanion data) {
+    return WordHistoryEntry(
+      id: data.id.present ? data.id.value : this.id,
+      wordKey: data.wordKey.present ? data.wordKey.value : this.wordKey,
+      openedAt: data.openedAt.present ? data.openedAt.value : this.openedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WordHistoryEntry(')
+          ..write('id: $id, ')
+          ..write('wordKey: $wordKey, ')
+          ..write('openedAt: $openedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, wordKey, openedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WordHistoryEntry &&
+          other.id == this.id &&
+          other.wordKey == this.wordKey &&
+          other.openedAt == this.openedAt);
+}
+
+class WordHistoryCompanion extends UpdateCompanion<WordHistoryEntry> {
+  final Value<int> id;
+  final Value<String> wordKey;
+  final Value<DateTime> openedAt;
+  const WordHistoryCompanion({
+    this.id = const Value.absent(),
+    this.wordKey = const Value.absent(),
+    this.openedAt = const Value.absent(),
+  });
+  WordHistoryCompanion.insert({
+    this.id = const Value.absent(),
+    required String wordKey,
+    required DateTime openedAt,
+  }) : wordKey = Value(wordKey),
+       openedAt = Value(openedAt);
+  static Insertable<WordHistoryEntry> custom({
+    Expression<int>? id,
+    Expression<String>? wordKey,
+    Expression<DateTime>? openedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (wordKey != null) 'word_key': wordKey,
+      if (openedAt != null) 'opened_at': openedAt,
+    });
+  }
+
+  WordHistoryCompanion copyWith({
+    Value<int>? id,
+    Value<String>? wordKey,
+    Value<DateTime>? openedAt,
+  }) {
+    return WordHistoryCompanion(
+      id: id ?? this.id,
+      wordKey: wordKey ?? this.wordKey,
+      openedAt: openedAt ?? this.openedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (wordKey.present) {
+      map['word_key'] = Variable<String>(wordKey.value);
+    }
+    if (openedAt.present) {
+      map['opened_at'] = Variable<DateTime>(openedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WordHistoryCompanion(')
+          ..write('id: $id, ')
+          ..write('wordKey: $wordKey, ')
+          ..write('openedAt: $openedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MixesTable extends Mixes with TableInfo<$MixesTable, Mix> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -5673,6 +5925,7 @@ abstract class _$UserDatabase extends GeneratedDatabase {
   late final $SeenEventsTable seenEvents = $SeenEventsTable(this);
   late final $RecentSearchesTable recentSearches = $RecentSearchesTable(this);
   late final $RecentLookupsTable recentLookups = $RecentLookupsTable(this);
+  late final $WordHistoryTable wordHistory = $WordHistoryTable(this);
   late final $MixesTable mixes = $MixesTable(this);
   late final $MixSourcesTable mixSources = $MixSourcesTable(this);
   late final $MixSettingsTable mixSettings = $MixSettingsTable(this);
@@ -5683,6 +5936,50 @@ abstract class _$UserDatabase extends GeneratedDatabase {
     this,
   );
   late final $AppStateTable appState = $AppStateTable(this);
+  late final Index idxNotesUpdated = Index(
+    'idx_notes_updated',
+    'CREATE INDEX idx_notes_updated ON notes (updated_at)',
+  );
+  late final Index idxCollectionWordsKey = Index(
+    'idx_collection_words_key',
+    'CREATE INDEX idx_collection_words_key ON user_collection_words (word_key)',
+  );
+  late final Index idxSeenCountLast = Index(
+    'idx_seen_count_last',
+    'CREATE INDEX idx_seen_count_last ON seen (seen_count, last_seen_at)',
+  );
+  late final Index idxSeenEventsAt = Index(
+    'idx_seen_events_at',
+    'CREATE INDEX idx_seen_events_at ON seen_events (at)',
+  );
+  late final Index idxRecentSearchesAt = Index(
+    'idx_recent_searches_at',
+    'CREATE INDEX idx_recent_searches_at ON recent_searches (at)',
+  );
+  late final Index idxRecentLookupsAt = Index(
+    'idx_recent_lookups_at',
+    'CREATE INDEX idx_recent_lookups_at ON recent_lookups (at)',
+  );
+  late final Index idxWordHistoryOpened = Index(
+    'idx_word_history_opened',
+    'CREATE INDEX idx_word_history_opened ON word_history (opened_at, id)',
+  );
+  late final Index idxWordContextsKey = Index(
+    'idx_word_contexts_key',
+    'CREATE INDEX idx_word_contexts_key ON word_contexts (word_key, captured_at)',
+  );
+  late final Index idxQuizSessionsStarted = Index(
+    'idx_quiz_sessions_started',
+    'CREATE INDEX idx_quiz_sessions_started ON quiz_sessions (started_at, id)',
+  );
+  late final Index idxQuizAnswersSession = Index(
+    'idx_quiz_answers_session',
+    'CREATE INDEX idx_quiz_answers_session ON quiz_answers (session_id)',
+  );
+  late final Index idxQuizAnswersWordTime = Index(
+    'idx_quiz_answers_word_time',
+    'CREATE INDEX idx_quiz_answers_word_time ON quiz_answers (word_key, answered_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5698,6 +5995,7 @@ abstract class _$UserDatabase extends GeneratedDatabase {
     seenEvents,
     recentSearches,
     recentLookups,
+    wordHistory,
     mixes,
     mixSources,
     mixSettings,
@@ -5706,6 +6004,17 @@ abstract class _$UserDatabase extends GeneratedDatabase {
     quizAnswers,
     collectionStats,
     appState,
+    idxNotesUpdated,
+    idxCollectionWordsKey,
+    idxSeenCountLast,
+    idxSeenEventsAt,
+    idxRecentSearchesAt,
+    idxRecentLookupsAt,
+    idxWordHistoryOpened,
+    idxWordContextsKey,
+    idxQuizSessionsStarted,
+    idxQuizAnswersSession,
+    idxQuizAnswersWordTime,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -7957,6 +8266,171 @@ typedef $$RecentLookupsTableProcessedTableManager =
       RecentLookup,
       PrefetchHooks Function()
     >;
+typedef $$WordHistoryTableCreateCompanionBuilder =
+    WordHistoryCompanion Function({
+      Value<int> id,
+      required String wordKey,
+      required DateTime openedAt,
+    });
+typedef $$WordHistoryTableUpdateCompanionBuilder =
+    WordHistoryCompanion Function({
+      Value<int> id,
+      Value<String> wordKey,
+      Value<DateTime> openedAt,
+    });
+
+class $$WordHistoryTableFilterComposer
+    extends Composer<_$UserDatabase, $WordHistoryTable> {
+  $$WordHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get wordKey => $composableBuilder(
+    column: $table.wordKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WordHistoryTableOrderingComposer
+    extends Composer<_$UserDatabase, $WordHistoryTable> {
+  $$WordHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get wordKey => $composableBuilder(
+    column: $table.wordKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get openedAt => $composableBuilder(
+    column: $table.openedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WordHistoryTableAnnotationComposer
+    extends Composer<_$UserDatabase, $WordHistoryTable> {
+  $$WordHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get wordKey =>
+      $composableBuilder(column: $table.wordKey, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get openedAt =>
+      $composableBuilder(column: $table.openedAt, builder: (column) => column);
+}
+
+class $$WordHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$UserDatabase,
+          $WordHistoryTable,
+          WordHistoryEntry,
+          $$WordHistoryTableFilterComposer,
+          $$WordHistoryTableOrderingComposer,
+          $$WordHistoryTableAnnotationComposer,
+          $$WordHistoryTableCreateCompanionBuilder,
+          $$WordHistoryTableUpdateCompanionBuilder,
+          (
+            WordHistoryEntry,
+            BaseReferences<_$UserDatabase, $WordHistoryTable, WordHistoryEntry>,
+          ),
+          WordHistoryEntry,
+          PrefetchHooks Function()
+        > {
+  $$WordHistoryTableTableManager(_$UserDatabase db, $WordHistoryTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WordHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WordHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WordHistoryTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> wordKey = const Value.absent(),
+                Value<DateTime> openedAt = const Value.absent(),
+              }) => WordHistoryCompanion(
+                id: id,
+                wordKey: wordKey,
+                openedAt: openedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String wordKey,
+                required DateTime openedAt,
+              }) => WordHistoryCompanion.insert(
+                id: id,
+                wordKey: wordKey,
+                openedAt: openedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WordHistoryTable, WordHistoryEntry>(table),
+                  BaseReferences<
+                    _$UserDatabase,
+                    $WordHistoryTable,
+                    WordHistoryEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WordHistoryTableProcessedTableManager =
+    ProcessedTableManager<
+      _$UserDatabase,
+      $WordHistoryTable,
+      WordHistoryEntry,
+      $$WordHistoryTableFilterComposer,
+      $$WordHistoryTableOrderingComposer,
+      $$WordHistoryTableAnnotationComposer,
+      $$WordHistoryTableCreateCompanionBuilder,
+      $$WordHistoryTableUpdateCompanionBuilder,
+      (
+        WordHistoryEntry,
+        BaseReferences<_$UserDatabase, $WordHistoryTable, WordHistoryEntry>,
+      ),
+      WordHistoryEntry,
+      PrefetchHooks Function()
+    >;
 typedef $$MixesTableCreateCompanionBuilder = MixesCompanion Function({
   Value<int> id,
   required String name,
@@ -10140,6 +10614,8 @@ class $UserDatabaseManager {
       $$RecentSearchesTableTableManager(_db, _db.recentSearches);
   $$RecentLookupsTableTableManager get recentLookups =>
       $$RecentLookupsTableTableManager(_db, _db.recentLookups);
+  $$WordHistoryTableTableManager get wordHistory =>
+      $$WordHistoryTableTableManager(_db, _db.wordHistory);
   $$MixesTableTableManager get mixes =>
       $$MixesTableTableManager(_db, _db.mixes);
   $$MixSourcesTableTableManager get mixSources =>
